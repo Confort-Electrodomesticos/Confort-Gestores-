@@ -210,7 +210,7 @@ function card(g,edit){
 
 function vLogin(){
   return brand()+'<div class="panel login col"><div><div class="eyebrow">Programa de gestores</div><h1>Tu tarjeta de fidelidad</h1><p class="muted" style="margin-top:6px">Ingresa tu código para ver tus sellos y tu regalo.</p></div>'+
-  '<form id="fLogin" class="col"><div class="field"><label for="code">Código de gestor</label><input class="big" id="code" autocomplete="off" autocapitalize="characters" placeholder="CF0000" maxlength="20"></div>'+(loginErr?'<div class="err" role="alert">'+esc(loginErr)+'</div>':'')+'<button class="btn full" type="submit">Ver mi tarjeta</button></form></div>'+(isAdmin?'':'<button class="back" style="align-self:center" data-act="toalogin">Acceso administradora</button>')+foot();
+  '<form id="fLogin" class="col"><div class="field"><label for="code">Código de gestor</label><input class="big" id="code" autocomplete="off" autocapitalize="characters" placeholder="CF0000" maxlength="20"></div>'+(loginErr?'<div class="err" role="alert">'+esc(loginErr)+'</div>':'')+'<button class="btn full" type="submit">Ver mi tarjeta</button></form></div>'+foot();
 }
 function vLoad(){return brand()+'<p class="foot">Cargando…</p>'}
 function vALogin(){
