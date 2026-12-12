@@ -106,7 +106,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
 <script>
 (function(){
 var HITOS=[
-{k:'promo',n:'Promoción en redes',s:'Estados, historias y grupos',ic:'<path d="M28 22V11a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v42a5 5 0 0 0 5 5h14a5 5 0 0 0 5-5v-7M12 12h8M12 52h6"/><path d="M18 29h4l20-12v36L22 41h-4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM22 29v12"/><ellipse cx="43" cy="35" rx="4.5" ry="18"/><path d="M53 31l6-3M54 39h7M53 47l6 3"/><path d="M55 13.5c-1.8-2.6-6.5-1.8-6.5 1.8 0 3.4 6.5 6.7 6.5 6.7s6.5-3.3 6.5-6.7c0-3.6-4.7-4.4-6.5-1.8z"/>'},
+{k:'promo',n:'Cocina',s:'Venta de fogón, batidora o cualquier otro electrodoméstico para la cocina',ic:'<rect x="10" y="6" width="44" height="50" rx="5"/><path d="M10 20h44M19 13h.01M27 13h.01M37 13h.01M45 13h.01M22 33h20M14 56v3M50 56v3"/><rect x="17" y="27" width="30" height="20" rx="3"/>'},
 {k:'solar',n:'Kit solar',s:'Venta de un kit solar',ic:'<path d="M16 22h32l6 22H10zM27 22l-2 22M37 22l2 22M13 33h38M32 44v9M23 53h18"/><circle cx="48" cy="11" r="4"/><path d="M48 3v2.5M56 11h-2.5M54 5.5l-1.8 1.8M42 5.5l1.8 1.8"/>'},
 {k:'frio',n:'Refrigeración',s:'Venta de nevera, refrigerador o exhibidor',ic:'<rect x="18" y="6" width="28" height="50" rx="5"/><path d="M18 24h28M25 12v6M25 30v10M24 56v3M40 56v3"/>'},
 {k:'ecoflow',n:'EcoFlow',s:'Venta de una EcoFlow o un combo de EcoFlow',ic:'<path d="M10 18.5C12 13 15 11 21 11H50C55 11 58 14 58 19V46C58 49 56 50.5 53 52L46 55M42 18l6.5-6.5"/><rect x="4" y="18" width="42" height="37" rx="7"/><path d="M13 24h24" stroke-dasharray="0 6"/><rect x="11" y="29" width="28" height="8" rx="3"/><rect x="10.5" y="41" width="12" height="9" rx="2"/><rect x="27.5" y="41" width="12" height="9" rx="2"/><path d="M21.5 33h7M10 55v2.5M40 55v2.5"/><path d="M15 44.5v1M18 44.5v1M32 44.5v1M35 44.5v1" stroke-width="2"/>'},
@@ -206,7 +206,7 @@ function card(g,edit){
     else if(g.premio.eleccion)h+='<p>Elegiste: <b>'+esc(opc(g.premio.eleccion,1))+'</b>. Confort te lo entregará pronto.</p>';
     else h+='<p>Elige tu regalo y avísale a Confort cuál prefieres.</p><div class="chips">'+OPC.map(function(o){return'<span class="chip">'+chipIc(o[0])+o[1]+'</span>'}).join('')+'</div>';
     h+='</div>';
-  } else if(!edit)h+='<p class="hint" style="margin-top:14px">Cada sello lo pone Confort cuando se confirma tu promoción o tu venta. Al completar los 5 eliges tu regalo.</p>';
+  } else if(!edit)h+='<p class="hint" style="margin-top:14px">Cada sello lo pone Confort cuando se confirma tu venta. Al completar los 5 eliges tu regalo.</p>';
   return h;
 }
 
