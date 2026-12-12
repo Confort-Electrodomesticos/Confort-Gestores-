@@ -88,6 +88,15 @@ nav button{flex:1;background:none;border:0;min-height:var(--nav);display:flex;fl
 nav button.on{color:var(--ink)}nav button.on svg{stroke:var(--peach-d)}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .login input.big{font-size:24px;letter-spacing:.3em;text-transform:uppercase;text-align:center;font-weight:600}
+
+.field select{background:var(--white);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;width:100%;min-height:48px;font-size:16px}
+.crow{display:flex;align-items:center;gap:10px;background:var(--white);border:1.5px solid var(--line);border-radius:18px;min-height:60px;padding:10px 14px;width:100%;text-align:left}
+.crow .main{flex:1;min-width:0}.crow .main b{display:block;font-weight:600;overflow-wrap:anywhere}.crow .main small{color:var(--deep);font-size:12px}
+.crow .amt{font-weight:700;font-size:15px;white-space:nowrap}
+.crow.paid{background:#EEF3EF;border-color:#DDEBE2}.crow.paid .main b,.crow.paid .amt{text-decoration:line-through;color:#7A8A80}
+.cbtn{background:none;border:0;padding:0;display:flex;flex:none}
+.xb{background:none;border:0;font-size:18px;color:#9A3F2C;min-width:36px;min-height:40px;flex:none}
+.tot{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.tot .stat{flex:1;min-width:120px;margin:0}
 </style>
 </head>
 <body>
@@ -131,6 +140,37 @@ function newCode(){var a='ABCDEFGHJKMNPQRSTUVWXYZ23456789',s='CF';for(var i=0;i<
 function opc(k,i){var o=OPC.filter(function(x){return x[0]===k})[0];return o?o[i]:''}
 function chipIc(k){return'<svg viewBox="0 0 64 64" width="20" height="20" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+PIC[k]+'</svg>'}
 var LOGO='<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M70 27A30 30 0 1 0 64 75" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round"/><g transform="translate(66 74) rotate(-35)"><path d="M10 -5h9M10 3h9" stroke="#F0B07A" stroke-width="2.6" stroke-linecap="round"/><rect x="-7" y="-10" width="18" height="19" rx="5" fill="currentColor"/></g></svg>';
+var MON=['USD','CUP','EUR'];
+function coms(g){return Array.isArray(g.comisiones)?g.comisiones:[]}
+function fm(n){return Number(n).toLocaleString('es',{maximumFractionDigits:2})}
+function totHtml(g){var t={};coms(g).forEach(function(c){if(!c.pagado)t[c.moneda]=(t[c.moneda]||0)+Number(c.monto)});var k=Object.keys(t);if(!k.length)return'';return'<div class="tot">'+k.map(function(m){return'<div class="stat"><b>'+fm(t[m])+' '+esc(m)+'</b><span>Pendiente de pago</span></div>'}).join('')+'</div>'}
+function sortCom(g){var l=coms(g).slice();l.sort(function(a,b){if(!!a.pagado!==!!b.pagado)return a.pagado?1:-1;return String(a.fecha)<String(b.fecha)?-1:1});return l}
+function pendCount(g){return coms(g).filter(function(c){return!c.pagado}).length}
+function comPanel(g){
+  var l=sortCom(g),h='<div class="panel"><div class="eyebrow">Mis comisiones</div>';
+  if(!l.length)return h+'<p class="hint" style="margin-top:8px">Aún no tienes comisiones registradas. Cuando Confort confirme una venta tuya, aparecerá aquí.</p></div>';
+  h+=pendCount(g)?totHtml(g):'<p class="hint" style="margin-top:8px">No tienes pagos pendientes. ¡Gracias por vender Confort!</p>';
+  h+='<div class="rows">';
+  l.forEach(function(c){var pd=!!c.pagado;
+    h+='<div class="crow'+(pd?' paid':'')+'"><div class="main"><b>'+esc(c.articulo)+'</b><small>'+(pd?'Pagado el '+fd(c.pagado):'Venta del '+fd(c.fecha)+' · pendiente')+'</small></div><span class="amt">'+fm(c.monto)+' '+esc(c.moneda)+'</span></div>';
+  });
+  return h+'</div></div>';
+}
+function comAdmin(g){
+  var l=sortCom(g),h='<div class="panel"><div class="eyebrow">Comisiones del gestor</div><p class="hint" style="margin:4px 0 10px">Registra cada venta del gestor con su monto y moneda. Marca la casilla cuando ya le pagaste y se tacha. El gestor las ve al entrar con su código.</p>'+totHtml(g);
+  h+='<form id="fCom" class="col" style="margin-top:14px"><div class="field"><label for="ca">Artículo vendido</label><input id="ca" required placeholder="Ej: Nevera, kit solar, lavadora"></div>'+
+  '<div class="field"><label for="cm">Monto de la comisión</label><input id="cm" required inputmode="decimal" placeholder="Ej: 25"></div>'+
+  '<div class="field"><label for="cc">Moneda de pago</label><select id="cc">'+MON.map(function(m){return'<option value="'+m+'">'+m+'</option>'}).join('')+'</select></div>'+
+  '<div class="err" id="cErr" role="alert"></div><button class="btn full" type="submit">Agregar comisión</button></form>';
+  if(l.length)h+='<div class="rows">';
+  l.forEach(function(c){var pd=!!c.pagado;
+    h+='<div class="crow chk'+(pd?' on paid':'')+'"><button class="cbtn" data-act="cpay" data-id="'+c.id+'" role="checkbox" aria-checked="'+(pd?'true':'false')+'" aria-label="Marcar como pagada"><span class="box">'+(pd?'✓':'')+'</span></button><div class="main"><b>'+esc(c.articulo)+'</b><small>'+(pd?'Pagado el '+fd(c.pagado):'Venta del '+fd(c.fecha)+' · por pagar')+'</small></div><span class="amt">'+fm(c.monto)+' '+esc(c.moneda)+'</span><button class="xb" data-act="cask" data-id="'+c.id+'" aria-label="Borrar comisión">✕</button></div>';
+    if(pend==='cp:'+c.id)h+='<div class="confirm"><span>¿Quitar el pago?</span><button class="btn danger sm" data-act="cunpay" data-id="'+c.id+'">Sí, quitar</button><button class="btn line sm" data-act="cancel">No</button></div>';
+    if(pend==='cd:'+c.id)h+='<div class="confirm"><span>¿Borrar esta comisión?</span><button class="btn danger sm" data-act="cdel" data-id="'+c.id+'">Sí, borrar</button><button class="btn line sm" data-act="cancel">No</button></div>';
+  });
+  if(l.length)h+='</div>';
+  return h+'</div>';
+}
 function brand(){return'<div class="brand" role="img" aria-label="Confort Electrodomésticos"><div class="bl">'+LOGO+'<b>ONFORT</b></div><small>ELECTRODOMÉSTICOS</small></div>'}
 function foot(){return'<p class="foot">No son electrodomésticos, es calidad de vida, es confort.</p>'}
 
@@ -176,7 +216,7 @@ function vLoad(){return brand()+'<p class="foot">Cargando…</p>'}
 function vALogin(){
   return brand()+'<div class="panel login col"><div><div class="eyebrow">Acceso administradora</div><h1>Panel de Confort</h1></div><form id="fAdmin" class="col"><div class="field"><label for="ae">Correo</label><input id="ae" type="email" autocomplete="username" required></div><div class="field"><label for="ap">Contraseña</label><input id="ap" type="password" autocomplete="current-password" required></div>'+(loginErr?'<div class="err" role="alert">'+esc(loginErr)+'</div>':'')+'<button class="btn full" type="submit">Entrar</button></form><button class="btn line sm" data-act="togestor">Volver</button></div>'+foot();
 }
-function vGestor(){var g=byId(view.id);if(!g){view={m:'login'};return vLogin()}return brand()+'<div class="panel">'+card(g,false)+'</div>'+foot()}
+function vGestor(){var g=byId(view.id);if(!g){view={m:'login'};return vLogin()}return brand()+'<div class="panel">'+card(g,false)+'</div>'+comPanel(g)+foot()}
 function vAdmin(){
   var tot=S.gestores.length,comp=S.gestores.filter(function(g){return g.premio.entregado}).length,pe=S.gestores.filter(function(g){return ready(g)&&!g.premio.entregado}).length;
   var list=S.gestores.filter(function(g){return(g.nombre+' '+g.codigo+' '+g.zona).toLowerCase().indexOf(q.toLowerCase())>-1});
@@ -184,7 +224,7 @@ function vAdmin(){
   '<div class="field" style="margin-top:16px"><label for="q">Buscar</label><input id="q" type="search" value="'+esc(q)+'" placeholder="Nombre, código o zona"></div><div class="rows">';
   if(!list.length)h+='<div class="empty">'+(tot?'Ningún gestor coincide con la búsqueda.':'Aún no hay gestores. Crea el primero en «Nuevo».')+'</div>';
   list.forEach(function(g){var n=count(g);
-    h+='<button class="row" data-act="open" data-id="'+g.id+'"><div class="main"><b>'+esc(g.nombre)+(g.ejemplo?' <span class="pill ex">EJEMPLO</span>':'')+'</b><small>'+esc(g.codigo)+(g.zona?' · '+esc(g.zona):'')+'</small></div><span class="pill '+(g.premio.entregado?'done':ready(g)?'ready':'ex')+'">'+(g.premio.entregado?'CERRADA':ready(g)?'PREMIO':n+'/5')+'</span><span class="dots">'+HITOS.map(function(x){return'<i class="'+(g.hitos[x.k]?'on':'')+'"></i>'}).join('')+'</span></button>';
+    h+='<button class="row" data-act="open" data-id="'+g.id+'"><div class="main"><b>'+esc(g.nombre)+(g.ejemplo?' <span class="pill ex">EJEMPLO</span>':'')+'</b><small>'+esc(g.codigo)+(g.zona?' · '+esc(g.zona):'')+(pendCount(g)?' · '+pendCount(g)+(pendCount(g)>1?' comisiones':' comisión')+' por pagar':'')+'</small></div><span class="pill '+(g.premio.entregado?'done':ready(g)?'ready':'ex')+'">'+(g.premio.entregado?'CERRADA':ready(g)?'PREMIO':n+'/5')+'</span><span class="dots">'+HITOS.map(function(x){return'<i class="'+(g.hitos[x.k]?'on':'')+'"></i>'}).join('')+'</span></button>';
   });
   return h+'</div></div>'+foot();
 }
@@ -206,7 +246,7 @@ function vDetail(){
   var isNew=view.m==='new',g=isNew?view.draft:byId(view.id);
   if(!g){view={m:'admin'};return vAdmin()}
   var h=brand()+(isNew?'':'<button class="back" data-act="back">← Todos los gestores</button>');
-  if(!isNew)h+='<div class="panel">'+card(g,true)+'<p class="hint" style="margin-top:14px">Toca un sello para marcarlo con la fecha de hoy. Toca uno ya sellado para quitarlo.</p></div>'+checklist(g);
+  if(!isNew)h+='<div class="panel">'+card(g,true)+'<p class="hint" style="margin-top:14px">Toca un sello para marcarlo con la fecha de hoy. Toca uno ya sellado para quitarlo.</p></div>'+checklist(g)+comAdmin(g);
   h+=form(g,isNew);
   if(!isNew)h+='<div class="panel"><div class="eyebrow">Zona delicada</div>'+(pend==='del'?'<p style="margin:8px 0">¿Eliminar a este gestor y todo su historial?</p><div class="confirm"><button class="btn danger sm" data-act="del">Sí, eliminar</button><button class="btn line sm" data-act="cancel">No</button></div>':'<div style="margin-top:8px"><button class="btn danger sm" data-act="askdel">Eliminar gestor</button></div>')+'</div>';
   return h+foot();
@@ -260,13 +300,22 @@ app.addEventListener('submit',function(e){
       startAdmin();
     }).catch(function(){loginErr='No se pudo conectar. Intenta de nuevo.';render()});
   }
+  if(e.target.id==='fCom'){
+    var gc=byId(view.id),ce=document.getElementById('cErr');
+    var art=document.getElementById('ca').value.trim(),mo=parseFloat(String(document.getElementById('cm').value).replace(',','.'));
+    if(!art){ce.textContent='Escribe qué artículo vendió.';return}
+    if(!(mo>0)){ce.textContent='Escribe un monto mayor que 0.';return}
+    if(!Array.isArray(gc.comisiones))gc.comisiones=[];
+    gc.comisiones.push({id:'c-'+Date.now().toString(36),articulo:art,monto:mo,moneda:document.getElementById('cc').value,fecha:today(),pagado:null});
+    pend=null;touch();render();return;
+  }
   if(e.target.id==='fG'){
     var isNew=e.target.dataset.new==='1',d={nombre:document.getElementById('fn').value.trim(),codigo:norm(document.getElementById('fc').value),telefono:document.getElementById('ft').value.trim(),zona:document.getElementById('fz').value.trim()};
     var cur=isNew?null:byId(view.id),err=document.getElementById('fErr');
     if(!d.nombre||!d.codigo){err.textContent='Escribe el nombre y el código.';return}
     var dup=S.gestores.filter(function(x){return norm(x.codigo)===d.codigo&&(!cur||x.id!==cur.id)})[0];
     if(dup){err.textContent='Ese código ya lo usa '+dup.nombre+'. Elige otro.';return}
-    if(isNew){var g2={id:'g-'+Date.now().toString(36),nombre:d.nombre,codigo:d.codigo,telefono:d.telefono,zona:d.zona,creado:today(),hitos:{promo:null,solar:null,frio:null,ecoflow:null,lavadora:null},premio:{eleccion:null,entregado:null}};S.gestores.push(g2);view={m:'detail',id:g2.id}}
+    if(isNew){var g2={id:'g-'+Date.now().toString(36),nombre:d.nombre,codigo:d.codigo,telefono:d.telefono,zona:d.zona,creado:today(),hitos:{promo:null,solar:null,frio:null,ecoflow:null,lavadora:null},premio:{eleccion:null,entregado:null},comisiones:[]};S.gestores.push(g2);view={m:'detail',id:g2.id}}
     else{cur.nombre=d.nombre;cur.codigo=d.codigo;cur.telefono=d.telefono;cur.zona=d.zona;cur.ejemplo=false}
     touch();render();
   }
@@ -288,11 +337,15 @@ function onAct(e){
   else if(a==='logout'){if(isAdmin){sb.auth.signOut().then(function(){isAdmin=false;S.gestores=[];dirty=false;gone=[];msg='';view={m:'login'};render();top()})}else{lw('cf-code',null);view={m:'login'};render();top()}}
   else if(a==='toalogin'){loginErr='';view={m:'alogin'};render();top()}
   else if(a==='togestor'){loginErr='';view={m:'login'};render();top()}
+  else if(a==='cpay'){var c1=coms(g).filter(function(x){return x.id===b.dataset.id})[0];if(c1){if(c1.pagado)pend='cp:'+c1.id;else{c1.pagado=today();pend=null;touch()}}render()}
+  else if(a==='cunpay'){var c2=coms(g).filter(function(x){return x.id===b.dataset.id})[0];if(c2)c2.pagado=null;pend=null;touch();render()}
+  else if(a==='cask'){pend='cd:'+b.dataset.id;render()}
+  else if(a==='cdel'){g.comisiones=coms(g).filter(function(x){return x.id!==b.dataset.id});pend=null;touch();render()}
   else if(a==='save')save();
 }
 app.addEventListener('click',onAct);navEl.addEventListener('click',onAct);
 
-function clean(g){return{id:g.id,nombre:g.nombre,codigo:g.codigo,telefono:g.telefono||'',zona:g.zona||'',creado:g.creado,hitos:g.hitos,premio:g.premio}}
+function clean(g){return{id:g.id,nombre:g.nombre,codigo:g.codigo,telefono:g.telefono||'',zona:g.zona||'',creado:g.creado,hitos:g.hitos,premio:g.premio,comisiones:coms(g)}}
 function save(){
   if(!isAdmin||saving)return;
   saving=true;render();
@@ -302,7 +355,7 @@ function save(){
     return S.gestores.length?sb.from('gestores').upsert(S.gestores.map(clean)):{};
   }).then(function(r){
     saving=false;
-    if(r&&r.error){msg=r.error.code==='23505'?'Ese código ya lo usa otro gestor.':'No se pudo guardar. Intenta otra vez.'}
+    if(r&&r.error){msg=r.error.code==='23505'?'Ese código ya lo usa otro gestor.':/comisiones/.test(r.error.message||'')?'Falta ejecutar el SQL de comisiones en Supabase.':'No se pudo guardar. Intenta otra vez.'}
     else{dirty=false;gone=[];msg='Guardado'}
     render();
   }).catch(function(){saving=false;msg='No se pudo guardar. Revisa tu conexión.';render()});
