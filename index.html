@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Confort Gestores</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#2d4261">
 <meta name="theme-color" content="#5A789C">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -269,7 +270,7 @@ function navHtml(){
 function render(){
   var f=document.activeElement&&document.activeElement.id,pos=null;
   if(f==='q')pos=document.activeElement.selectionStart;
-  var body=view.m==='load'?vLoad():view.m==='alogin'?vALogin():view.m==='login'?vLogin():view.m==='gestor'?vGestor():view.m==='admin'?vAdmin():view.m==='productos'?vProductos():view.m==='ventas'?vVentas():vDetail();
+  var body=view.m==='load'?vLoad():view.m==='alogin'?vALogin():view.m==='login'?vLogin():view.m==='gestor'?vGestor():view.m==='admin'?vAdmin():view.m==='productos'?vProductos():view.m==='ventas'?vVentas():view.m==='historial'&&isAdmin?vHistorial():vDetail();
   app.innerHTML=body+saveBar();
   var n=navHtml();navEl.innerHTML=n;navEl.hidden=!n;
   just=null;
@@ -327,6 +328,7 @@ function onAct(e){
   var a=b.dataset.act,g=byId(view.id);
   if(a==='prods'){view={m:'productos',id:view.id};cat=null;prEdit=null;render();top();cargarProductos();return}
   if(a==='ventas'){view={m:'ventas',id:view.id};render();top();cargarProductos();return}
+  if(a==='historial'){view={m:'historial'};HV=null;render();top();cargarProductos();cargarVentas();return}
   if(a==='tarjeta'){view={m:'gestor',id:view.id};render();top();return}
   if(a==='stamp'){var k=b.dataset.k;if(g.hitos[k])pend=g.id+':'+k;else{g.hitos[k]=today();just=k;touch()}render()}
   else if(a==='unstamp'){g.hitos[b.dataset.k]=null;g.premio={eleccion:null,entregado:null,rondas:g.premio.rondas||0,ultima:g.premio.ultima||null};pend=null;touch();render()}
@@ -548,7 +550,7 @@ function tarjetaPr(x){
     var img=/^data:image\//.test(x.imagen||'')?'<img src="'+esc(x.imagen)+'" alt="'+esc(x.nombre)+'" style="width:100%;border-radius:14px'+(x.agotado?';filter:grayscale(1);opacity:.55':'')+'">':'';
     var b=function(a,t){return'<button class="btn line sm" data-pr="'+a+'" data-id="'+esc(x.id)+'">'+t+'</button>'};
     h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px">'+img+'<h3 style="margin-top:8px">'+esc(x.nombre)+'</h3><p><b>'+esc(x.precio)+'</b></p>'+(x.garantia?'<p class="hint">Garantía: '+esc(x.garantia)+'</p>':'')+(x.comision?'<p><b>Comisión: '+esc(x.comision)+'</b></p>':'')+(x.agotado?'<p class="err">AGOTADO</p>':'')+'<div class="chips" style="margin-top:8px">'+
-    (adm?b('agotar',x.agotado?'Disponible otra vez':'Marcar agotado')+b('editar','Editar')+b('borrar','Borrar'):(x.agotado?'':b('compartir','Compartir')))+'</div></div>';
+    (adm?b('agotar',x.agotado?'Disponible otra vez':'Marcar agotado')+b('editar','Editar')+b('borrar','Borrar'):(x.agotado?'':b('vender','Vender')+b('compartir','Compartir')))+'</div></div>';
     return h;
 }
 var busca='',VALE={},VT='54635751';
@@ -577,7 +579,39 @@ app.addEventListener('submit',function(e){
   if(e.target.id!=='fVale')return;
   e.preventDefault();
   var t='*VALE DE VENTA*\n\n'+CAMPOS.map(function(c){return(c[4]?'\n'+(c[0]==='zn'?'*'+c[4]+'*\n':''):'')+c[1]+' '+c[2]+': '+(VALE[c[0]]||'').trim()+'\n'}).join('');
-  location.href='https://api.whatsapp.com/send?phone=53'+VT+'&text='+encodeURIComponent(t);
+  var listo=false,ir=function(){if(listo)return;listo=true;location.href='https://api.whatsapp.com/send?phone=53'+VT+'&text='+encodeURIComponent(t)};
+  setTimeout(ir,6000);
+  sb.from('ventas').insert({gestor_id:view.id||null,datos:VALE}).then(ir,ir);
+});
+var HV=null,hMsg='';
+function cargarVentas(){sb.from('ventas').select('*').order('creado',{ascending:false}).limit(100).then(function(r){hMsg=r.error?'No se pudo cargar. Revisa la conexión y el SQL de ventas.':hMsg;HV=r.data||[];render()})}
+function vHistorial(){
+  var h=brand()+'<div class="panel col"><h1>Historial de ventas</h1>'+(hMsg?'<p class="err">'+esc(hMsg)+'</p>':'');
+  if(HV===null)return h+'<p class="hint">Cargando…</p></div>';
+  if(!HV.length)h+='<p class="hint">Todavía no hay vales.</p>';
+  HV.forEach(function(v){
+    var d=v.datos||{},b=function(e,t){return'<button class="btn line sm" data-venta="'+e+'" data-id="'+v.id+'">'+t+'</button>'};
+    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px"><h3>'+esc(d.prod)+' × '+esc(d.cant)+'</h3><p><b>'+esc(d.precio)+'</b> · '+esc(d.pago)+'</p><p class="hint">'+new Date(v.creado).toLocaleDateString('es-ES')+' · Gestor: '+esc(d.gestor)+'<br>Cliente: '+esc(d.cliente)+' · '+esc(d.tel)+'<br>'+esc(d.dir)+'</p><p><b>'+esc(v.estado.toUpperCase())+'</b></p>'+(v.estado==='pendiente'?'<div class="chips">'+b('entregado','Entregado')+b('cancelado','Cancelado')+'</div>':'')+'</div>';
+  });
+  return h+'</div>'+foot();
+}
+app.addEventListener('click',function(e){
+  var b=e.target.closest('[data-venta]');if(!b)return;
+  var est=b.dataset.venta,v=HV.filter(function(x){return String(x.id)===b.dataset.id})[0];
+  if(!v||!confirm('¿Marcar esta venta como '+est+'?'))return;
+  b.disabled=true;
+  sb.from('ventas').update({estado:est}).eq('id',v.id).eq('estado','pendiente').select().then(function(r){
+    hMsg='';
+    if(r.error)hMsg='No se pudo guardar. Intenta de nuevo.';
+    else if(r.data.length&&est==='entregado'){
+      var d=v.datos,g=byId(v.gestor_id),pr=(PR||[]).filter(function(x){return sinT(x.nombre)===sinT(d.prod)})[0];
+      var c=String(pr&&pr.comision||''),n=parseFloat((c.match(/\d+([.,]\d+)?/)||[''])[0].replace(',','.'));
+      if(g&&n){
+        g.comisiones=coms(g);g.comisiones.push({id:'c-'+v.id,articulo:d.prod,monto:n*(parseInt(d.cant,10)||1),moneda:/cup|mn/i.test(c)?'CUP':/eur|€/i.test(c)?'EUR':'USD',fecha:today(),pagado:null});touch();save();
+      }else hMsg='Venta entregada, pero la comisión no se sumó (producto sin comisión o gestor no encontrado). Anótala en su tarjeta.';
+    }
+    cargarVentas();
+  });
 });
 function vProductos(){
   var adm=isAdmin,h=brand()+'<div class="panel col"><h1>'+(cat===null?'Productos':esc(cat||'Sin apartado'))+'</h1>';
@@ -594,7 +628,7 @@ function vProductos(){
       h+='<button class="btn dark full" data-pr="abrir" data-id="'+esc(c)+'">'+esc(c||'Sin apartado')+' ('+n+')</button>';
     });
     h+='</div>';
-    if(adm)h+='<button class="btn line sm" data-act="ventas">Ver el vale de venta</button>';
+    if(adm)h+='<button class="btn line sm" data-act="ventas">Ver el vale de venta</button><button class="btn line sm" data-act="historial">Historial de ventas</button>';
     return h+'</div>'+foot();
   }
   if(adm){
@@ -660,6 +694,7 @@ app.addEventListener('click',function(e){
   else if(a==='quitarcat'){if(confirm('¿Borrar el apartado '+cat+'? Sus productos pasan a «Sin apartado».'))sb.from('categorias').delete().eq('nombre',cat).then(function(r){if(!r.error)cat=null;prFin(r)})}
   else if(a==='no'){prEdit=null;render()}
   else if(a==='editar'){prEdit=x.id;render();document.getElementById('fPr').scrollIntoView()}
+  else if(a==='vender'){VALE.prod=x.nombre;VALE.precio=x.precio;VALE.gar=x.garantia||'';VALE.cant='1';view={m:'ventas',id:view.id};render();top()}
   else if(a==='agotar')sb.from('productos').update({agotado:!x.agotado}).eq('id',x.id).then(prFin);
   else if(a==='borrar'){if(confirm('¿Borrar '+x.nombre+'?'))sb.from('productos').delete().eq('id',x.id).then(prFin)}
   else compartirProducto(x);
