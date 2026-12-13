@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Confort Gestores</title>
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#2d4261">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="confort-v3-192.png"><meta name="theme-color" content="#2d4261">
 <meta name="theme-color" content="#5A789C">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -537,6 +537,7 @@ cargarOfertas();
 var PR=null,CATS=[],cat=null,prEdit=null,prMsg='';
 IC.box='<path d="M6 3h12v18H6zM6 10h12M9 6v1M9 13v3"/>';
 function cargarProductos(){
+  cargarTasa();
   Promise.all([sb.from('productos').select('*').order('nombre'),sb.from('categorias').select('*').order('nombre')]).then(function(r){
     prMsg=r[0].error||r[1].error?'No se pudo cargar. Revisa la conexión y el SQL de apartados.':'';
     PR=r[0].data||[];CATS=(r[1].data||[]).map(function(c){return c.nombre});render();
@@ -554,30 +555,106 @@ function tarjetaPr(x){
     return h;
 }
 var busca='',VALE={},VT='54635751';
+var TASA=parseFloat(ls('cf-tasa'))||0,tMsg='';
+function cargarTasa(){
+  sb.from('ajustes').select('*').eq('clave','tasa_usd_cup').then(function(r){
+    if(r.error){tMsg='No se pudo cargar la tasa. ¿Ejecutaste ajustes.sql en Supabase?'}
+    else if(r.data&&r.data[0]){TASA=parseFloat(r.data[0].valor)||0;lw('cf-tasa',String(TASA));tMsg=''}
+    render();
+  });
+}
+function numDe(t){
+  var x=String(t||'').replace(/(\d)[,\s](\d{3})(?!\d)/g,'$1$2').replace(/(\d),(\d)/g,'$1.$2'),m=x.match(/\d+(\.\d+)?/);
+  return m?parseFloat(m[0]):0;
+}
+function fnum(n){return n.toLocaleString('es-ES',{maximumFractionDigits:2})}
+function totalCUP(){
+  var n=numDe(VALE.precio),q=parseInt(VALE.cant,10)||1;
+  if(!n)return null;
+  if(/cup|mn/i.test(VALE.precio||''))return Math.round(n*q*100)/100;
+  if(!TASA)return null;
+  return Math.round(n*q*TASA*100)/100;
+}
+function sugerencias(){
+  var q=sinT(VALE.prod||'').trim();
+  if(q.length<2||!PR)return'';
+  var tk=q.split(/\s+/);
+  var l=PR.filter(function(x){var n=sinT(x.nombre);return!x.agotado&&tk.every(function(t){return n.indexOf(t)>-1})&&n!==q}).slice(0,6);
+  if(!l.length)return'';
+  return'<p class="hint">Productos registrados (toca uno para elegirlo, o sigue escribiendo):</p>'+l.map(function(x){return'<button type="button" class="btn line sm" data-sug="'+esc(x.id)+'" style="text-align:left;border-radius:16px">'+esc(x.nombre)+(x.precio?' · '+esc(x.precio):'')+'</button>'}).join('');
+}
+function totalStr(){
+  var n=numDe(VALE.precio),q=parseInt(VALE.cant,10)||1,p=VALE.pago;
+  if(!n||!p)return'';
+  var cupP=/cup|mn/i.test(VALE.precio||''),b=Math.round(n*q*100)/100;
+  if(p==='CUP'){var c=cupP?b:(TASA?Math.round(n*q*TASA*100)/100:null);return c===null?'':fnum(c)+' CUP'}
+  var u=cupP?(TASA?Math.round(n*q/TASA*100)/100:null):b;
+  if(u===null)return'';
+  return fnum(u)+' USD'+(p==='Zelle'?' (Zelle)':'');
+}
+function calcTotal(){VALE.total=totalStr()}
+function totTxt(){
+  if(!VALE.pago)return'';
+  if(!VALE.total)return'<b class="err">'+(!numDe(VALE.precio)?'Escribe el precio con un número (ej.: 120 USD) para calcular el total.':'Aún no se ha fijado la tasa de cambio. Pídesela a la administradora.')+'</b>';
+  return VALE.pago==='CUP'&&TASA&&!/cup|mn/i.test(VALE.precio||'')?'Tasa: 1 USD = '+fnum(TASA)+' CUP':'';
+}
+function formTasa(){
+  return'<form id="fTasa" class="col" style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px"><h3>Tasa de cambio</h3><p class="hint">1 USD = ? CUP. Se usa en los vales pagados en CUP.</p><div class="field"><label for="tasa">CUP por cada 1 USD</label><input id="tasa" type="number" inputmode="decimal" step="any" min="0" value="'+(TASA||'')+'" required></div>'+(tMsg?'<p class="err">'+esc(tMsg)+'</p>':'')+'<button class="btn full" type="submit">Guardar tasa</button></form>';
+}
 function sinT(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
 function resultados(){
   var q=sinT(busca).trim();if(!q)return'';
   var l=PR.filter(function(x){return sinT(x.nombre+' '+x.categoria).indexOf(q)>-1});
   return l.length?l.map(tarjetaPr).join(''):'<p class="hint">No se encontró ningún producto.</p>';
 }
-var CAMPOS=[['prod','🛍️','Producto',1],['gar','📝','Garantía',0],['cant','🔢','Cantidad',1],['precio','💵','Precio',1],['pago','💵','Forma de pago',1],['cambio','💵','Cambio necesario',0],
+var CAMPOS=[['prod','🛍️','Producto',1],['gar','📝','Garantía',0],['cant','🔢','Cantidad',1],['precio','💵','Precio por unidad',1],['pago','💵','Forma de pago',1],['total','💵','Total a pagar',0],['cambio','💵','Cambio necesario',0],
 ['cliente','👤','Nombre del Cliente que va a recibir el producto',1],['tel','📱','Teléfono',1],['tel2','📞','Otro teléfono al que se le pueda llamar',0],['dir','🏡','Dirección',1],
 ['zn','👤','Nombre del cliente en el extranjero',0,'Para ventas por Zelle'],['zt','📱','Teléfono',0],['gestor','👤','Nombre del gestor',1,'Datos del gestor'],['gtel','📱','Teléfono',1]];
 function vVentas(){
-  var g=byId(view.id);if(g&&VALE.gestor===undefined)VALE.gestor=g.nombre||'';
-  var h=brand()+'<div class="panel col"><h1>Vale de venta</h1><form id="fVale" class="col">';
+  var g=byId(view.id);if(g&&VALE.gestor===undefined)VALE.gestor=g.nombre||'';calcTotal();
+  var h=brand()+'<div class="panel col"><h1>Vale de venta</h1>'+(isAdmin?formTasa():'')+'<form id="fVale" class="col">';
   if(g&&VALE.gtel===undefined)VALE.gtel=g.telefono||g.tel||'';
-  CAMPOS.forEach(function(c){var k=c[0];h+=(c[4]?'<h3>'+c[4]+'</h3>':'')+'<div class="field"><label for="v_'+k+'">'+c[1]+' '+c[2]+'</label><input id="v_'+k+'" data-vale="'+k+'" value="'+esc(VALE[k]||'')+'"'+(k==='prod'?' list="lprod"':'')+(c[3]?' required':'')+'></div>'});
-  h+='<datalist id="lprod">'+(PR||[]).filter(function(x){return!x.agotado}).map(function(x){return'<option value="'+esc(x.nombre)+'">'}).join('')+'</datalist><button class="btn full" type="submit">Enviar vale por WhatsApp</button></form>';
+  CAMPOS.forEach(function(c){var k=c[0];var zel=(k==='zn'||k==='zt')&&VALE.pago==='Zelle';
+    h+=(c[4]?'<h3>'+c[4]+(VALE.pago==='Zelle'?' (obligatorio)':'')+'</h3>':'');
+    if(k==='pago'){h+='<div class="field"><label for="v_pago">'+c[1]+' '+c[2]+'</label><select id="v_pago" data-vale="pago" required>'+['','USD','CUP','Zelle'].map(function(o){return'<option value="'+o+'"'+(VALE.pago===o?' selected':'')+'>'+(o||'Elige…')+'</option>'}).join('')+'</select></div>';return}
+    if(k==='total'){h+='<div class="field"><label for="v_total">'+c[1]+' '+c[2]+'</label><input id="v_total" value="'+esc(VALE.total||'')+'" readonly placeholder="Se calcula solo"><div id="vtot" class="hint">'+totTxt()+'</div></div>';return}
+    h+='<div class="field"><label for="v_'+k+'">'+c[1]+' '+c[2]+(zel?' *':'')+'</label><input id="v_'+k+'" data-vale="'+k+'" value="'+esc(VALE[k]||'')+'"'+(k==='prod'?' autocomplete="off"':'')+((c[3]||zel)?' required':'')+'>'+(k==='prod'?'<div id="sugs" class="col" style="margin-top:6px">'+sugerencias()+'</div>':'')+'</div>'});
+  h+='<button class="btn full" type="submit">Enviar vale por WhatsApp</button></form>';
   return h+'</div>'+foot();
 }
 app.addEventListener('input',function(e){
-  if(e.target.dataset.vale)VALE[e.target.dataset.vale]=e.target.value;
+  if(e.target.dataset.vale){VALE[e.target.dataset.vale]=e.target.value;
+    if(e.target.dataset.vale==='prod'){var sg=document.getElementById('sugs');if(sg)sg.innerHTML=sugerencias()}
+    if(e.target.dataset.vale==='precio'||e.target.dataset.vale==='cant'){calcTotal();var tt=document.getElementById('vtot'),tv=document.getElementById('v_total');if(tv)tv.value=VALE.total||'';if(tt)tt.innerHTML=totTxt()}}
   if(e.target.id==='bq'){busca=e.target.value;document.getElementById('bres').innerHTML=resultados();document.getElementById('bcats').hidden=!!busca.trim()}
 });
+app.addEventListener('click',function(e){
+  var b=e.target.closest('[data-sug]');if(!b||!PR)return;
+  var x=PR.filter(function(p){return String(p.id)===b.dataset.sug})[0];if(!x)return;
+  VALE.prod=x.nombre;VALE.precio=x.precio||'';VALE.gar=x.garantia||'';if(!VALE.cant)VALE.cant='1';
+  render();
+});
+app.addEventListener('change',function(e){
+  if(e.target.id==='v_pago'){VALE.pago=e.target.value;render()}
+});
 app.addEventListener('submit',function(e){
+  if(e.target.id==='fTasa'){
+    e.preventDefault();
+    var v=parseFloat(String(document.getElementById('tasa').value).replace(',','.'));
+    if(!(v>0)){tMsg='Escribe un número mayor que 0.';render();return}
+    sb.from('ajustes').upsert({clave:'tasa_usd_cup',valor:String(v)}).then(function(r){
+      if(r.error){tMsg='No se pudo guardar la tasa. Revisa ajustes.sql en Supabase.'}
+      else{TASA=v;lw('cf-tasa',String(v));tMsg='Tasa guardada: 1 USD = '+fnum(v)+' CUP'}
+      render();
+    });
+    return;
+  }
   if(e.target.id!=='fVale')return;
   e.preventDefault();
+  if(VALE.pago==='Zelle'&&(!(VALE.zn||'').trim()||!(VALE.zt||'').trim())){alert('Para pagar por Zelle debes llenar el nombre y el teléfono del cliente en el extranjero.');return}
+  calcTotal();
+  if(!VALE.total){alert('No se puede calcular el total a pagar. Revisa que el precio tenga un número y, si es en CUP, que la tasa esté fijada.');return}
+  if(VALE.pago==='CUP')VALE.tasa=TASA;else delete VALE.tasa;
   var t='*VALE DE VENTA*\n\n'+CAMPOS.map(function(c){return(c[4]?'\n'+(c[0]==='zn'?'*'+c[4]+'*\n':''):'')+c[1]+' '+c[2]+': '+(VALE[c[0]]||'').trim()+'\n'}).join('');
   var listo=false,ir=function(){if(listo)return;listo=true;location.href='https://api.whatsapp.com/send?phone=53'+VT+'&text='+encodeURIComponent(t)};
   setTimeout(ir,6000);
@@ -628,6 +705,7 @@ function vProductos(){
       h+='<button class="btn dark full" data-pr="abrir" data-id="'+esc(c)+'">'+esc(c||'Sin apartado')+' ('+n+')</button>';
     });
     h+='</div>';
+    if(adm)h+=formTasa();
     if(adm)h+='<button class="btn line sm" data-act="ventas">Ver el vale de venta</button><button class="btn line sm" data-act="historial">Historial de ventas</button>';
     return h+'</div>'+foot();
   }
