@@ -743,7 +743,7 @@ function vProductos(){
   var items=PR.filter(function(x){return catDe(x)===cat});
   if(!items.length)h+='<p class="hint">No hay productos en este apartado.</p>';
   items.forEach(function(x){h+=tarjetaPr(x)});
-  if(adm&&cat)h+='<button class="btn line sm" data-pr="quitarcat">Borrar este apartado</button>';
+  if(adm&&cat)h+='<button class="btn line sm" data-pr="renombrar">Cambiar nombre del apartado</button><button class="btn line sm" data-pr="quitarcat">Borrar este apartado</button>';
   return h+'</div>'+foot();
 }
 function reducirFoto(file){
@@ -794,6 +794,24 @@ app.addEventListener('click',function(e){
   var a=b.dataset.pr,x=(PR||[]).filter(function(p){return p.id===b.dataset.id})[0];
   if(a==='abrir'){cat=b.dataset.id;prEdit=null;render();top()}
   else if(a==='volver'){cat=null;prEdit=null;render();top()}
+  else if(a==='renombrar'){
+    var nv=prompt('Nuevo nombre del apartado:',cat);
+    if(nv===null)return;
+    nv=nv.trim();
+    if(!nv||nv===cat)return;
+    if(CATS.indexOf(nv)>-1){prMsg='Ya existe un apartado con ese nombre.';render();return}
+    var viejo=cat;
+    sb.from('categorias').insert({nombre:nv}).then(function(r1){
+      if(r1.error){prMsg='No se pudo cambiar el nombre. Intenta de nuevo.';render();return}
+      return sb.from('productos').update({categoria:nv}).eq('categoria',viejo).then(function(r2){
+        if(r2.error){prMsg='No se pudo mover los productos al nuevo nombre.';render();return}
+        return sb.from('categorias').delete().eq('nombre',viejo).then(function(r3){
+          if(r3.error){prMsg='El nombre nuevo quedó creado, pero el viejo no se pudo borrar.'}else{prMsg='Nombre cambiado.'}
+          cat=nv;prEdit=null;cargarProductos();
+        });
+      });
+    });
+  }
   else if(a==='quitarcat'){if(confirm('¿Borrar el apartado '+cat+'? Sus productos pasan a «Sin apartado».'))sb.from('categorias').delete().eq('nombre',cat).then(function(r){if(!r.error)cat=null;prFin(r)})}
   else if(a==='no'){prEdit=null;render()}
   else if(a==='editar'){prEdit=x.id;render();document.getElementById('fPr').scrollIntoView()}
