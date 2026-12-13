@@ -194,12 +194,12 @@ function slot(g,h,i,edit){
 }
 function card(g,edit){
   var n=count(g),tot=HITOS.length,done=!!g.premio.entregado,rd=ready(g);
-  var h='<div class="who"><div><div class="eyebrow">Tarjeta de gestor</div><h1>'+esc(g.nombre)+'</h1><div class="meta">'+(g.zona?'<span>'+esc(g.zona)+'</span>':'')+(g.telefono?'<span>'+esc(g.telefono)+'</span>':'')+'<span>Desde '+fd(g.creado)+'</span></div></div><span class="code">'+esc(g.codigo)+'</span></div>';
+  var h='<div class="who"><div><div class="eyebrow">Tarjeta de gestor'+(g.premio.rondas?' '+(g.premio.rondas+1):'')+'</div><h1>'+esc(g.nombre)+'</h1><div class="meta">'+(g.zona?'<span>'+esc(g.zona)+'</span>':'')+(g.telefono?'<span>'+esc(g.telefono)+'</span>':'')+'<span>Desde '+fd(g.creado)+'</span></div></div><span class="code">'+esc(g.codigo)+'</span></div>';
   h+='<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="'+tot+'" aria-valuenow="'+n+'"><i style="width:'+(n/tot*100)+'%"></i></div><div class="count"><span>'+n+' de '+tot+' sellos</span><span>'+(done?'Tarjeta completada':rd?'¡Listo para tu regalo!':'Faltan '+(tot-n))+'</span></div><div class="slots">';
   HITOS.forEach(function(x,i){h+=slot(g,x,i,edit)});
   var gH=g.premio.eleccion?{k:'premio',n:'Tu regalo',ic:PIC[g.premio.eleccion]}:{k:'premio',n:'Tu regalo',ic:'<rect x="10" y="23" width="44" height="10" rx="3"/><path d="M14 33v19a4 4 0 0 0 4 4h28a4 4 0 0 0 4-4V33M32 23v33M32 23c-3-7-13-11-14-5-.8 4 7 5 14 5zM32 23c3-7 13-11 14-5 .8 4-7 5-14 5z"/>'};
   h+='<div class="slot gift'+(done?' on':'')+'"><div class="sb">'+stampSvg(gH,g.premio.entregado,done,5)+'</div><div class="n">'+(g.premio.eleccion?esc(opc(g.premio.eleccion,1)):'Tu regalo')+'</div><div class="s">'+(done?'Entregado el '+fd(g.premio.entregado):'Cafetera, cajita HD o merenguera a elegir')+'</div></div></div>';
-  if(done)h+='<div class="prize done"><h3>Regalo entregado</h3><p>Entregamos tu '+esc(opc(g.premio.eleccion,2))+'. Gracias por vender Confort. Esta tarjeta ya está cerrada.</p></div>';
+  if(done)h+='<div class="prize done"><h3>Regalo entregado</h3><p>Entregamos tu '+esc(opc(g.premio.eleccion,2))+'. Gracias por vender Confort. Esta tarjeta ya está cerrada.</p>'+(edit?(pend==='nueva'?'<div class="confirm"><span>¿Borrar los sellos y empezar de nuevo?</span><button class="btn dark sm" data-act="sinueva">Sí, empezar</button><button class="btn line sm" data-act="cancel">No</button></div>':'<button class="btn sm" data-act="nueva">Empezar nueva tarjeta</button>'):'')+'</div>';
   else if(rd){
     h+='<div class="prize"><h3>Completaste los 5 sellos</h3>';
     if(edit)h+='<p>Anota qué regalo eligió el gestor y márcalo como entregado.</p><div class="chips">'+OPC.map(function(o){return'<button class="chip'+(g.premio.eleccion===o[0]?' sel':'')+'" data-act="pick" data-v="'+o[0]+'">'+chipIc(o[0])+o[1]+'</button>'}).join('')+'</div><button class="btn dark sm" data-act="deliver"'+(g.premio.eleccion?'':' disabled')+'>Marcar regalo entregado</button>';
@@ -326,7 +326,7 @@ function onAct(e){
   var b=e.target.closest('[data-act]');if(!b)return;
   var a=b.dataset.act,g=byId(view.id);
   if(a==='stamp'){var k=b.dataset.k;if(g.hitos[k])pend=g.id+':'+k;else{g.hitos[k]=today();just=k;touch()}render()}
-  else if(a==='unstamp'){g.hitos[b.dataset.k]=null;g.premio={eleccion:null,entregado:null};pend=null;touch();render()}
+  else if(a==='unstamp'){g.hitos[b.dataset.k]=null;g.premio={eleccion:null,entregado:null,rondas:g.premio.rondas||0,ultima:g.premio.ultima||null};pend=null;touch();render()}
   else if(a==='cancel'){pend=null;render()}
   else if(a==='pick'){g.premio.eleccion=b.dataset.v;touch();render()}
   else if(a==='deliver'){g.premio.entregado=today();touch();render()}
@@ -411,7 +411,7 @@ function avisosDe(g){
   var sellos=HITOS.map(function(h){return g.hitos[h.k]}).filter(Boolean);
   var ventas=coms(g).map(function(c){return c.fecha}).filter(Boolean);
   var todas=sellos.concat(ventas).sort();
-  var ultima=todas[todas.length-1]||g.creado;
+  var ultima=todas.concat(g.premio.ultima||[]).sort().pop()||g.creado;
   function reciente(d){return diasDesde(d)<=30}
   var mes=Math.max(sellos.filter(reciente).length,ventas.filter(reciente).length);
   var t={};coms(g).forEach(function(c){if(!c.pagado)t[c.moneda]=(t[c.moneda]||0)+Number(c.monto)});
@@ -459,6 +459,159 @@ vDetail=function(){
   var boton=tel?'<a class="btn full" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/'+tel+'?text='+encodeURIComponent(txt)+'">Escribirle por WhatsApp</a>':'<p class="err">Anota su teléfono para poder escribirle.</p>';
   return h.replace('<div class="panel">',function(){return'<div class="panel">'+boton+'</div><div class="panel">'});
 };
+// === NUEVA TARJETA ===
+app.addEventListener('click',function(e){
+  var b=e.target.closest('[data-act="nueva"],[data-act="sinueva"]');if(!b)return;
+  var g=byId(view.id);
+  if(b.dataset.act==='nueva'){pend='nueva';render();return}
+  var f=HITOS.map(function(h){return g.hitos[h.k]}).filter(Boolean).sort();
+  g.premio={eleccion:null,entregado:null,rondas:(g.premio.rondas||0)+1,ultima:f.pop()||null};
+  HITOS.forEach(function(h){g.hitos[h.k]=null});
+  pend=null;touch();render();
+});
+// === OFERTAS DE LA SEMANA ===
+var OF=[],ofErr='';
+function cargarOfertas(){
+  if(!sb)return;
+  sb.from('ofertas').select('*').order('creado',{ascending:false}).then(function(r){
+    ofErr=r.error?'No se pudieron cargar las ofertas. ¿Ejecutaste ofertas.sql en Supabase?':'';
+    OF=r.data||[];
+    if(view.m==='gestor'||view.m==='admin')render();
+  });
+}
+function ofFila(o,edit){
+  var txt='Oferta de Confort Electrodomésticos: '+o.producto+' a '+o.precio+'. Pregúntame.';
+  return'<div class="crow"><div class="main"><b>'+esc(o.producto)+'</b><small>'+esc(o.precio)+(o.comision?' · Comisión: '+esc(o.comision):'')+'</small></div>'+
+  (edit?'<button class="xb" data-ofdel="'+esc(o.id)+'" aria-label="Quitar oferta">✕</button>':'<a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(txt)+'">Compartir</a>')+'</div>';
+}
+function campo(id,t,req){return'<div class="field"><label for="'+id+'">'+t+'</label><input id="'+id+'"'+(req?' required':'')+'></div>'}
+function panelOfertas(edit){
+  var h='<div class="panel"><div class="eyebrow">Ofertas de la semana</div>';
+  if(ofErr)h+='<p class="err">'+esc(ofErr)+'</p>';
+  h+=OF.length?'<div class="rows">'+OF.map(function(o){return ofFila(o,edit)}).join('')+'</div>':'<p class="hint">Todavía no hay ofertas publicadas.</p>';
+  if(edit)h+='<form id="fOf" class="col" style="margin-top:14px">'+campo('op','Producto',1)+campo('opr','Precio con moneda',1)+campo('oc','Comisión del gestor')+'<button class="btn full" type="submit">Publicar oferta</button></form>';
+  return h+'</div>';
+}
+var vGestorBase=vGestor;
+vGestor=function(){var h=vGestorBase();return view.m==='gestor'?h.replace('<p class="foot">',function(){return panelOfertas(false)+'<p class="foot">'}):h};
+var vAdminBase2=vAdmin;
+vAdmin=function(){
+  var m='<div class="panel"><div class="eyebrow">Panel de administración';
+  var copia='<div class="panel"><div class="eyebrow">Copia de seguridad</div><p class="hint">Descarga gestores, sellos y comisiones. Guárdala en privado.</p><button class="btn full" data-copia="1">Descargar copia</button></div>';
+  return vAdminBase2().replace(m,function(){return panelOfertas(true)+m}).replace('<p class="foot">',function(){return copia+'<p class="foot">'});
+};
+app.addEventListener('submit',function(e){
+  if(e.target.id!=='fOf')return;
+  var v=function(id){return document.getElementById(id).value.trim()};
+  if(!v('op')||!v('opr'))return;
+  sb.from('ofertas').insert({id:'o-'+Date.now().toString(36),producto:v('op'),precio:v('opr'),comision:v('oc'),creado:today()}).then(function(r){
+    if(r.error){ofErr='No se pudo publicar. Revisa la conexión y ofertas.sql.';render()}else cargarOfertas();
+  });
+});
+// === COPIA DE SEGURIDAD ===
+function descargarCopia(){
+  function celda(x){x=String(x==null?'':x);if(/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'}
+  var f=[['Gestor','Código','Teléfono','Zona','Sellos','Tarjetas anteriores','Artículo','Comisión','Moneda','Fecha venta','Pagado']];
+  S.gestores.forEach(function(g){
+    var s=HITOS.filter(function(h){return g.hitos[h.k]}).map(function(h){return h.n+' '+fd(g.hitos[h.k])}).join(', ');
+    var base=[g.nombre,g.codigo,g.telefono,g.zona,s,g.premio.rondas||0];
+    (coms(g).length?coms(g):[{}]).forEach(function(c){f.push(base.concat([c.articulo,c.monto,c.moneda,fd(c.fecha),fd(c.pagado)]))});
+  });
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+f.map(function(r){return r.map(celda).join(';')}).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download='copia-confort-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();
+}
+app.addEventListener('click',function(e){
+  if(e.target.closest('[data-copia]')){descargarCopia();return}
+  var b=e.target.closest('[data-ofdel]');
+  if(b)sb.from('ofertas').delete().eq('id',b.dataset.ofdel).then(function(r){if(r.error){ofErr='No se pudo quitar la oferta.';render()}else cargarOfertas()});
+});
+cargarOfertas();
+// === CATÁLOGO DE PRODUCTOS ===
+var PR=null,prAbierto=false,prEdit=null,prMsg='';
+function cargarProductos(){
+  sb.from('productos').select('*').order('nombre').then(function(r){
+    prMsg=r.error?'No se pudo cargar. Revisa la conexión y el SQL de productos.':'';
+    PR=r.data||[];render();
+  });
+}
+function prFin(r){if(r.error){prMsg='No se pudo guardar. Intenta de nuevo.';render()}else{prEdit=null;cargarProductos()}}
+function panelCatalogo(adm){
+  var h='<div class="panel col"><div class="eyebrow">Productos disponibles</div><button class="btn dark full" data-pr="ver">'+(prAbierto?'Ocultar productos':'Ver productos')+'</button>';
+  if(!prAbierto)return h+'</div>';
+  if(prMsg)h+='<p class="err">'+esc(prMsg)+'</p>';
+  if(adm){
+    var p=(PR||[]).filter(function(x){return x.id===prEdit})[0]||{};
+    var inp=function(id,t,val,req){return'<div class="field"><label for="'+id+'">'+t+'</label><input id="'+id+'" value="'+esc(val)+'"'+(req?' required':'')+'></div>'};
+    h+='<form id="fPr" class="col">'+inp('pn','Producto',p.nombre,1)+inp('pp','Precio con moneda',p.precio,1)+inp('pg','Tiempo de garantía',p.garantia)+
+    '<div class="field"><label for="pi">Foto'+(prEdit?' (solo si quieres cambiarla)':'')+'</label><input id="pi" type="file" accept="image/*"></div><button class="btn full" type="submit">'+(prEdit?'Guardar cambios':'Agregar producto')+'</button>'+(prEdit?'<button class="btn line sm" type="button" data-pr="no">Cancelar</button>':'')+'</form>';
+  }
+  if(PR===null)return h+'<p class="hint">Cargando…</p></div>';
+  if(!PR.length)h+='<p class="hint">Todavía no hay productos.</p>';
+  PR.forEach(function(x){
+    var img=/^data:image\//.test(x.imagen||'')?'<img src="'+esc(x.imagen)+'" alt="'+esc(x.nombre)+'" style="width:100%;border-radius:14px'+(x.agotado?';filter:grayscale(1);opacity:.55':'')+'">':'';
+    var b=function(a,t){return'<button class="btn line sm" data-pr="'+a+'" data-id="'+esc(x.id)+'">'+t+'</button>'};
+    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px">'+img+'<h3 style="margin-top:8px">'+esc(x.nombre)+'</h3><p><b>'+esc(x.precio)+'</b></p>'+(x.garantia?'<p class="hint">Garantía: '+esc(x.garantia)+'</p>':'')+(x.agotado?'<p class="err">AGOTADO</p>':'')+'<div class="chips" style="margin-top:8px">'+
+    (adm?b('agotar',x.agotado?'Disponible otra vez':'Marcar agotado')+b('editar','Editar')+b('borrar','Borrar'):(x.agotado?'':b('compartir','Compartir')))+'</div></div>';
+  });
+  return h+'</div>';
+}
+function reducirFoto(file){
+  return new Promise(function(ok,mal){
+    if(!file){ok(null);return}
+    var u=URL.createObjectURL(file),i=new Image();
+    i.onload=function(){
+      var k=Math.min(1,600/Math.max(i.width,i.height)),c=document.createElement('canvas');
+      c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);
+      var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);
+      URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7));
+    };
+    i.onerror=mal;i.src=u;
+  });
+}
+function compartirProducto(x){
+  var t=x.nombre+'\nPrecio: '+x.precio+(x.garantia?'\nGarantía: '+x.garantia:'')+'\nConfort Electrodomésticos';
+  var wa=function(){location.href='https://wa.me/?text='+encodeURIComponent(t)};
+  if(x.imagen&&navigator.canShare){
+    var bin=atob(x.imagen.split(',')[1]),n=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)n[i]=bin.charCodeAt(i);
+    var d={files:[new File([n],'producto.jpg',{type:'image/jpeg'})],text:t};
+    if(navigator.canShare(d)){navigator.share(d).catch(function(){});return}
+  }
+  wa();
+}
+['vGestor','vAdmin'].forEach(function(nombre){
+  var adm=nombre==='vAdmin',base=adm?vAdmin:vGestor;
+  var f=function(){
+    var h=base();
+    if(!adm&&view.m!=='gestor')return h;
+    var marca=adm?'<div class="panel"><div class="eyebrow">Panel de administración':'<p class="foot">';
+    return h.replace(marca,function(){return panelCatalogo(adm)+marca});
+  };
+  if(adm)vAdmin=f;else vGestor=f;
+});
+app.addEventListener('submit',function(e){
+  if(e.target.id!=='fPr')return;
+  var v=function(id){return document.getElementById(id).value.trim()},d={nombre:v('pn'),precio:v('pp'),garantia:v('pg')},id=prEdit;
+  if(!d.nombre||!d.precio)return;
+  e.target.querySelector('[type=submit]').disabled=true;
+  reducirFoto(document.getElementById('pi').files[0]).then(function(foto){
+    if(foto)d.imagen=foto;
+    if(id)return sb.from('productos').update(d).eq('id',id).then(prFin);
+    d.id='p-'+Date.now().toString(36);
+    return sb.from('productos').insert(d).then(prFin);
+  }).catch(function(){prMsg='No se pudo leer esa foto. Prueba con otra.';render()});
+});
+app.addEventListener('click',function(e){
+  var b=e.target.closest('[data-pr]');if(!b)return;
+  var a=b.dataset.pr,x=(PR||[]).filter(function(p){return p.id===b.dataset.id})[0];
+  if(a==='ver'){prAbierto=!prAbierto;render();if(prAbierto)cargarProductos()}
+  else if(a==='no'){prEdit=null;render()}
+  else if(a==='editar'){prEdit=x.id;render();document.getElementById('fPr').scrollIntoView()}
+  else if(a==='agotar')sb.from('productos').update({agotado:!x.agotado}).eq('id',x.id).then(prFin);
+  else if(a==='borrar'){if(confirm('¿Borrar '+x.nombre+'?'))sb.from('productos').delete().eq('id',x.id).then(prFin)}
+  else compartirProducto(x);
+});
 // === FIN DE AVISOS ===
 boot();
 })();
