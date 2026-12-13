@@ -628,6 +628,30 @@ app.addEventListener('input',function(e){
     if(e.target.dataset.vale==='precio'||e.target.dataset.vale==='cant'){calcTotal();var tt=document.getElementById('vtot'),tv=document.getElementById('v_total');if(tv)tv.value=VALE.total||'';if(tt)tt.innerHTML=totTxt()}}
   if(e.target.id==='bq'){busca=e.target.value;document.getElementById('bres').innerHTML=resultados();document.getElementById('bcats').hidden=!!busca.trim()}
 });
+function importarProductos(file){
+  if(!file)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var d;try{d=JSON.parse(rd.result)}catch(x){prMsg='Ese archivo no se pudo leer.';render();return}
+    var ps=(d&&d.productos)||[],ap=((d&&d.apartados)||[]).filter(function(n){return CATS.indexOf(n)<0});
+    if(!ps.length){prMsg='El archivo no trae productos.';render();return}
+    prMsg='Importando '+ps.length+' productos…';render();
+    var paso=ap.length?sb.from('categorias').insert(ap.map(function(n){return{nombre:n}})):Promise.resolve({});
+    paso.then(function(r){
+      if(r&&r.error){prMsg='No se pudieron crear los apartados.';render();return}
+      var lotes=[];for(var i=0;i<ps.length;i+=4)lotes.push(ps.slice(i,i+4));
+      return lotes.reduce(function(p,l){return p.then(function(ok){
+        if(!ok)return false;
+        return sb.from('productos').upsert(l).then(function(r2){return!r2.error});
+      })},Promise.resolve(true)).then(function(ok){
+        prMsg=ok?'Listo: '+ps.length+' productos importados.':'Se detuvo la importación. Vuelve a intentarlo: no se duplican los que ya entraron.';
+        cargarProductos();
+      });
+    });
+  };
+  rd.readAsText(file);
+}
+app.addEventListener('change',function(e){if(e.target.id==='impf')importarProductos(e.target.files[0])});
 app.addEventListener('click',function(e){
   var b=e.target.closest('[data-sug]');if(!b||!PR)return;
   var x=PR.filter(function(p){return String(p.id)===b.dataset.sug})[0];if(!x)return;
@@ -705,6 +729,7 @@ function vProductos(){
       h+='<button class="btn dark full" data-pr="abrir" data-id="'+esc(c)+'">'+esc(c||'Sin apartado')+' ('+n+')</button>';
     });
     h+='</div>';
+    if(adm)h+='<div class="field"><label for="impf">Importar productos (archivo .json)</label><input id="impf" type="file" accept=".json,application/json"></div>';
     if(adm)h+=formTasa();
     if(adm)h+='<button class="btn line sm" data-act="ventas">Ver el vale de venta</button><button class="btn line sm" data-act="historial">Historial de ventas</button>';
     return h+'</div>'+foot();
