@@ -402,6 +402,53 @@ function boot(){
     });
   }).catch(function(){view={m:'login'};render()});
 }
+// === AVISOS PARA LA ADMINISTRADORA ===
+var DIAS_SIN_VENDER=30, VENTAS_MUY_BIEN=3, DIAS_OCULTO=7;
+function diasDesde(d){return Math.floor((new Date(today())-new Date(d))/864e5)}
+function telWa(t){var d=String(t||'').replace(/\D/g,'');return d.length===8?'53'+d:d}
+function avisosDe(g){
+  var a=[],n=count(g),nom=String(g.nombre).trim().split(' ')[0];
+  var sellos=HITOS.map(function(h){return g.hitos[h.k]}).filter(Boolean);
+  var ventas=coms(g).map(function(c){return c.fecha}).filter(Boolean);
+  var todas=sellos.concat(ventas).sort();
+  var ultima=todas[todas.length-1]||g.creado;
+  function reciente(d){return diasDesde(d)<=30}
+  var mes=Math.max(sellos.filter(reciente).length,ventas.filter(reciente).length);
+  var t={};coms(g).forEach(function(c){if(!c.pagado)t[c.moneda]=(t[c.moneda]||0)+Number(c.monto)});
+  var pend=Object.keys(t).map(function(m){return fm(t[m])+' '+m}).join(' y ');
+  if(pend)a.push(['com','Comisión por recoger: '+pend,'Hola, '+nom+'. Tienes una comisión pendiente por recoger en Confort: '+pend+'. ¡Gracias por tu venta!']);
+  if(!g.premio.entregado&&(n===3||n===4))a.push(['cerca','Cerca del premio: '+n+' de 5 sellos','¡Hola, '+nom+'! Ya tienes '+n+' de 5 sellos. Te falta muy poco para tu regalo de Confort. ¡Vamos por él!']);
+  if(mes>=VENTAS_MUY_BIEN)a.push(['bien','Va muy bien: '+mes+' ventas en 30 días','¡Felicidades, '+nom+'! Llevas '+mes+' ventas en los últimos 30 días. Estás haciendo un gran trabajo con Confort.']);
+  if(diasDesde(ultima)>=DIAS_SIN_VENDER)a.push(['quieto','Lleva '+diasDesde(ultima)+' días sin vender','Hola, '+nom+'. ¡Te extrañamos en Confort! Cuenta con nosotros para tu próxima venta. ¿Te envío las ofertas de esta semana?']);
+  return a;
+}
+function claveAviso(id,tipo){return'cf-av:'+id+':'+tipo}
+function panelAvisos(){
+  var filas='',n=0;
+  S.gestores.forEach(function(g){
+    avisosDe(g).forEach(function(a){
+      var k=claveAviso(g.id,a[0]),v=ls(k);
+      if(v&&diasDesde(v)<DIAS_OCULTO)return;
+      n++;
+      var tel=telWa(g.telefono);
+      filas+='<div class="crow" style="flex-wrap:wrap"><div class="main"><b>'+esc(g.nombre)+'</b><small>'+esc(a[1])+'</small></div>'+
+      (tel?'<a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" data-av="'+esc(k)+'" href="https://wa.me/'+tel+'?text='+encodeURIComponent(a[2])+'">Escribirle</a>':'<small class="err">Sin teléfono</small>')+
+      '<button class="xb" data-ocultar="'+esc(k)+'" aria-label="Ocultar aviso por 7 días">✕</button></div>';
+    });
+  });
+  return'<div class="panel"><div class="eyebrow">Avisos ('+n+')</div>'+(n?'<div class="rows">'+filas+'</div>':'<p class="hint" style="margin-top:8px">No hay avisos por ahora.</p>')+'</div>';
+}
+var vAdminBase=vAdmin;
+vAdmin=function(){
+  var marca='<div class="panel"><div class="eyebrow">Panel de administración';
+  return vAdminBase().replace(marca,function(){return panelAvisos()+marca});
+};
+app.addEventListener('click',function(e){
+  var el=e.target.closest('[data-av],[data-ocultar]');if(!el)return;
+  lw(el.dataset.av||el.dataset.ocultar,today());
+  setTimeout(render,600);
+});
+// === FIN DE AVISOS ===
 boot();
 })();
 </script>
