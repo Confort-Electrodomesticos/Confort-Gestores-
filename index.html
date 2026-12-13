@@ -418,6 +418,9 @@ function avisosDe(g){
   var pend=Object.keys(t).map(function(m){return fm(t[m])+' '+m}).join(' y ');
   if(pend)a.push(['com','Comisión por recoger: '+pend,'Hola, '+nom+'. Tienes una comisión pendiente por recoger en Confort: '+pend+'. ¡Gracias por tu venta!']);
   if(!g.premio.entregado&&(n===3||n===4))a.push(['cerca','Cerca del premio: '+n+' de 5 sellos','¡Hola, '+nom+'! Ya tienes '+n+' de 5 sellos. Te falta muy poco para tu regalo de Confort. ¡Vamos por él!']);
+  var nuevos=HITOS.filter(function(h){return g.hitos[h.k]&&reciente(g.hitos[h.k])});
+  if(!g.premio.entregado&&n===5)a.push(['lleno','Completó los 5 sellos','¡Felicidades, '+nom+'! Completaste los 5 sellos. Dime qué regalo eliges: cafetera, cajita HD o merenguera.']);
+  else if(nuevos.length&&(n<3||g.premio.entregado))a.push(['sello-'+nuevos.map(function(h){return h.k}).join('-'),'Sello cumplido: '+nuevos.map(function(h){return h.n}).join(', '),'¡Muy bien, '+nom+'! Ya tienes '+n+' de 5 sellos en tu tarjeta de Confort. ¡Sigue así!']);
   if(mes>=VENTAS_MUY_BIEN)a.push(['bien','Va muy bien: '+mes+' ventas en 30 días','¡Felicidades, '+nom+'! Llevas '+mes+' ventas en los últimos 30 días. Estás haciendo un gran trabajo con Confort.']);
   if(diasDesde(ultima)>=DIAS_SIN_VENDER)a.push(['quieto','Lleva '+diasDesde(ultima)+' días sin vender','Hola, '+nom+'. ¡Te extrañamos en Confort! Cuenta con nosotros para tu próxima venta. ¿Te envío las ofertas de esta semana?']);
   return a;
@@ -448,6 +451,14 @@ app.addEventListener('click',function(e){
   lw(el.dataset.av||el.dataset.ocultar,today());
   setTimeout(render,600);
 });
+var vDetailBase=vDetail;
+vDetail=function(){
+  var h=vDetailBase(),g=view.m==='detail'&&byId(view.id);
+  if(!g)return h;
+  var tel=telWa(g.telefono),txt='Hola, '+String(g.nombre).trim().split(' ')[0]+'. Te escribimos de Confort. ';
+  var boton=tel?'<a class="btn full" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/'+tel+'?text='+encodeURIComponent(txt)+'">Escribirle por WhatsApp</a>':'<p class="err">Anota su teléfono para poder escribirle.</p>';
+  return h.replace('<div class="panel">',function(){return'<div class="panel">'+boton+'</div><div class="panel">'});
+};
 // === FIN DE AVISOS ===
 boot();
 })();
