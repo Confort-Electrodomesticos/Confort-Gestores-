@@ -263,13 +263,13 @@ function navHtml(){
   var m=view.m,h='';
   if(m==='load'||m==='alogin')return'';
   if(isAdmin)h=nb('toadmin','Gestores','list',m==='admin'||m==='detail')+nb('prods','Productos','box',m==='productos')+nb('new','Nuevo','add',m==='new')+nb('preview','Probar código','test',m==='login'||m==='gestor')+nb('logout','Salir','out',false);
-  else if(m==='gestor'||m==='productos')h=nb('tarjeta','Mi tarjeta','test',m==='gestor')+nb('prods','Productos','box',m==='productos')+nb('logout','Salir','out',false);
+  else if(m==='gestor'||m==='productos'||m==='ventas')h=nb('tarjeta','Mi tarjeta','test',m==='gestor')+nb('prods','Productos','box',m==='productos')+nb('ventas','Ventas','test',m==='ventas')+nb('logout','Salir','out',false);
   return h?'<div class="in">'+h+'</div>':'';
 }
 function render(){
   var f=document.activeElement&&document.activeElement.id,pos=null;
   if(f==='q')pos=document.activeElement.selectionStart;
-  var body=view.m==='load'?vLoad():view.m==='alogin'?vALogin():view.m==='login'?vLogin():view.m==='gestor'?vGestor():view.m==='admin'?vAdmin():view.m==='productos'?vProductos():vDetail();
+  var body=view.m==='load'?vLoad():view.m==='alogin'?vALogin():view.m==='login'?vLogin():view.m==='gestor'?vGestor():view.m==='admin'?vAdmin():view.m==='productos'?vProductos():view.m==='ventas'?vVentas():vDetail();
   app.innerHTML=body+saveBar();
   var n=navHtml();navEl.innerHTML=n;navEl.hidden=!n;
   just=null;
@@ -326,6 +326,7 @@ function onAct(e){
   var b=e.target.closest('[data-act]');if(!b)return;
   var a=b.dataset.act,g=byId(view.id);
   if(a==='prods'){view={m:'productos',id:view.id};cat=null;prEdit=null;render();top();cargarProductos();return}
+  if(a==='ventas'){view={m:'ventas',id:view.id};render();top();cargarProductos();return}
   if(a==='tarjeta'){view={m:'gestor',id:view.id};render();top();return}
   if(a==='stamp'){var k=b.dataset.k;if(g.hitos[k])pend=g.id+':'+k;else{g.hitos[k]=today();just=k;touch()}render()}
   else if(a==='unstamp'){g.hitos[b.dataset.k]=null;g.premio={eleccion:null,entregado:null,rondas:g.premio.rondas||0,ultima:g.premio.ultima||null};pend=null;touch();render()}
@@ -385,8 +386,8 @@ function startAdmin(){
       if(r.error){isAdmin=false;loginErr='No se pudo cargar. Intenta de nuevo.';view={m:'alogin'};render();return}
       S.gestores=r.data||[];
       var sv=null;try{sv=JSON.parse(st('cf-view')||'null')}catch(e){}
-      if(sv&&sv.m==='productos')cargarProductos();
-      view=sv&&(sv.m==='admin'||sv.m==='login'||sv.m==='productos'||(sv.m==='detail'&&byId(sv.id)))?sv:{m:'admin'};
+      if(sv&&(sv.m==='productos'||sv.m==='ventas'))cargarProductos();
+      view=sv&&(sv.m==='admin'||sv.m==='login'||sv.m==='productos'||sv.m==='ventas'||(sv.m==='detail'&&byId(sv.id)))?sv:{m:'admin'};
       render();
     });
   });
@@ -542,6 +543,42 @@ function cargarProductos(){
 function prFin(r){if(r.error){prMsg='No se pudo guardar. Intenta de nuevo.';render()}else{prEdit=null;cargarProductos()}}
 function catDe(x){return CATS.indexOf(x.categoria)>-1?x.categoria:''}
 function campoPr(id,t,val,req){return'<div class="field"><label for="'+id+'">'+t+'</label><input id="'+id+'" value="'+esc(val)+'"'+(req?' required':'')+'></div>'}
+function tarjetaPr(x){
+  var adm=isAdmin,h='';
+    var img=/^data:image\//.test(x.imagen||'')?'<img src="'+esc(x.imagen)+'" alt="'+esc(x.nombre)+'" style="width:100%;border-radius:14px'+(x.agotado?';filter:grayscale(1);opacity:.55':'')+'">':'';
+    var b=function(a,t){return'<button class="btn line sm" data-pr="'+a+'" data-id="'+esc(x.id)+'">'+t+'</button>'};
+    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px">'+img+'<h3 style="margin-top:8px">'+esc(x.nombre)+'</h3><p><b>'+esc(x.precio)+'</b></p>'+(x.garantia?'<p class="hint">Garantía: '+esc(x.garantia)+'</p>':'')+(x.comision?'<p><b>Comisión: '+esc(x.comision)+'</b></p>':'')+(x.agotado?'<p class="err">AGOTADO</p>':'')+'<div class="chips" style="margin-top:8px">'+
+    (adm?b('agotar',x.agotado?'Disponible otra vez':'Marcar agotado')+b('editar','Editar')+b('borrar','Borrar'):(x.agotado?'':b('compartir','Compartir')))+'</div></div>';
+    return h;
+}
+var busca='',VALE={},VT='54635751';
+function sinT(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function resultados(){
+  var q=sinT(busca).trim();if(!q)return'';
+  var l=PR.filter(function(x){return sinT(x.nombre+' '+x.categoria).indexOf(q)>-1});
+  return l.length?l.map(tarjetaPr).join(''):'<p class="hint">No se encontró ningún producto.</p>';
+}
+var CAMPOS=[['prod','🛍️','Producto',1],['gar','📝','Garantía',0],['cant','🔢','Cantidad',1],['precio','💵','Precio',1],['pago','💵','Forma de pago',1],['cambio','💵','Cambio necesario',0],
+['cliente','👤','Nombre del Cliente que va a recibir el producto',1],['tel','📱','Teléfono',1],['tel2','📞','Otro teléfono al que se le pueda llamar',0],['dir','🏡','Dirección',1],
+['zn','👤','Nombre del cliente en el extranjero',0,'Para ventas por Zelle'],['zt','📱','Teléfono',0],['gestor','👤','Nombre del gestor',1,'Datos del gestor'],['gtel','📱','Teléfono',1]];
+function vVentas(){
+  var g=byId(view.id);if(g&&VALE.gestor===undefined)VALE.gestor=g.nombre||'';
+  var h=brand()+'<div class="panel col"><h1>Vale de venta</h1><form id="fVale" class="col">';
+  if(g&&VALE.gtel===undefined)VALE.gtel=g.telefono||g.tel||'';
+  CAMPOS.forEach(function(c){var k=c[0];h+=(c[4]?'<h3>'+c[4]+'</h3>':'')+'<div class="field"><label for="v_'+k+'">'+c[1]+' '+c[2]+'</label><input id="v_'+k+'" data-vale="'+k+'" value="'+esc(VALE[k]||'')+'"'+(k==='prod'?' list="lprod"':'')+(c[3]?' required':'')+'></div>'});
+  h+='<datalist id="lprod">'+(PR||[]).filter(function(x){return!x.agotado}).map(function(x){return'<option value="'+esc(x.nombre)+'">'}).join('')+'</datalist><button class="btn full" type="submit">Enviar vale por WhatsApp</button></form>';
+  return h+'</div>'+foot();
+}
+app.addEventListener('input',function(e){
+  if(e.target.dataset.vale)VALE[e.target.dataset.vale]=e.target.value;
+  if(e.target.id==='bq'){busca=e.target.value;document.getElementById('bres').innerHTML=resultados();document.getElementById('bcats').hidden=!!busca.trim()}
+});
+app.addEventListener('submit',function(e){
+  if(e.target.id!=='fVale')return;
+  e.preventDefault();
+  var t='*VALE DE VENTA*\n\n'+CAMPOS.map(function(c){return(c[4]?'\n'+(c[0]==='zn'?'*'+c[4]+'*\n':''):'')+c[1]+' '+c[2]+': '+(VALE[c[0]]||'').trim()+'\n'}).join('');
+  location.href='https://api.whatsapp.com/send?phone=53'+VT+'&text='+encodeURIComponent(t);
+});
 function vProductos(){
   var adm=isAdmin,h=brand()+'<div class="panel col"><h1>'+(cat===null?'Productos':esc(cat||'Sin apartado'))+'</h1>';
   if(cat!==null)h+='<button class="btn line sm" data-pr="volver">Volver a los apartados</button>';
@@ -549,28 +586,26 @@ function vProductos(){
   if(PR===null)return h+'<p class="hint">Cargando…</p></div>';
   if(cat===null){
     if(adm)h+='<form id="fCat" class="col">'+campoPr('cn','Nombre del nuevo apartado','',1)+'<button class="btn full" type="submit">Crear apartado</button></form>';
+    h+='<div class="field"><label for="bq">Buscar producto</label><input id="bq" type="search" value="'+esc(busca)+'" placeholder="Ej.: nevera"></div><div id="bres" class="col">'+resultados()+'</div><div id="bcats" class="col"'+(busca.trim()?' hidden':'')+'>';
     var l=CATS.slice();if(PR.some(function(x){return!catDe(x)}))l.push('');
     if(!l.length)h+='<p class="hint">Todavía no hay apartados.</p>';
     l.forEach(function(c){
       var n=PR.filter(function(x){return catDe(x)===c}).length;
       h+='<button class="btn dark full" data-pr="abrir" data-id="'+esc(c)+'">'+esc(c||'Sin apartado')+' ('+n+')</button>';
     });
+    h+='</div>';
+    if(adm)h+='<button class="btn line sm" data-act="ventas">Ver el vale de venta</button>';
     return h+'</div>'+foot();
   }
   if(adm){
     var p=PR.filter(function(x){return x.id===prEdit})[0]||{},sel=prEdit?catDe(p):cat;
-    h+='<form id="fPr" class="col">'+campoPr('pn','Producto',p.nombre,1)+campoPr('pp','Precio con moneda',p.precio,1)+campoPr('pg','Tiempo de garantía',p.garantia)+
+    h+='<form id="fPr" class="col">'+campoPr('pn','Producto',p.nombre,1)+campoPr('pp','Precio con moneda',p.precio,1)+campoPr('pg','Tiempo de garantía',p.garantia)+campoPr('pk','Comisión del gestor',p.comision)+
     '<div class="field"><label for="pc">Apartado</label><select id="pc">'+[''].concat(CATS).map(function(c){return'<option value="'+esc(c)+'"'+(c===sel?' selected':'')+'>'+esc(c||'Sin apartado')+'</option>'}).join('')+'</select></div>'+
     '<div class="field"><label for="pi">Foto'+(prEdit?' (solo si quieres cambiarla)':'')+'</label><input id="pi" type="file" accept="image/*"></div><button class="btn full" type="submit">'+(prEdit?'Guardar cambios':'Agregar producto')+'</button>'+(prEdit?'<button class="btn line sm" type="button" data-pr="no">Cancelar</button>':'')+'</form>';
   }
   var items=PR.filter(function(x){return catDe(x)===cat});
   if(!items.length)h+='<p class="hint">No hay productos en este apartado.</p>';
-  items.forEach(function(x){
-    var img=/^data:image\//.test(x.imagen||'')?'<img src="'+esc(x.imagen)+'" alt="'+esc(x.nombre)+'" style="width:100%;border-radius:14px'+(x.agotado?';filter:grayscale(1);opacity:.55':'')+'">':'';
-    var b=function(a,t){return'<button class="btn line sm" data-pr="'+a+'" data-id="'+esc(x.id)+'">'+t+'</button>'};
-    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px">'+img+'<h3 style="margin-top:8px">'+esc(x.nombre)+'</h3><p><b>'+esc(x.precio)+'</b></p>'+(x.garantia?'<p class="hint">Garantía: '+esc(x.garantia)+'</p>':'')+(x.agotado?'<p class="err">AGOTADO</p>':'')+'<div class="chips" style="margin-top:8px">'+
-    (adm?b('agotar',x.agotado?'Disponible otra vez':'Marcar agotado')+b('editar','Editar')+b('borrar','Borrar'):(x.agotado?'':b('compartir','Compartir')))+'</div></div>';
-  });
+  items.forEach(function(x){h+=tarjetaPr(x)});
   if(adm&&cat)h+='<button class="btn line sm" data-pr="quitarcat">Borrar este apartado</button>';
   return h+'</div>'+foot();
 }
@@ -607,7 +642,7 @@ app.addEventListener('submit',function(e){
 app.addEventListener('submit',function(e){
   if(e.target.id!=='fPr')return;
   e.preventDefault();
-  var v=function(id){return document.getElementById(id).value.trim()},d={nombre:v('pn'),precio:v('pp'),garantia:v('pg'),categoria:v('pc')||null},id=prEdit;
+  var v=function(id){return document.getElementById(id).value.trim()},d={nombre:v('pn'),precio:v('pp'),garantia:v('pg'),comision:v('pk'),categoria:v('pc')||null},id=prEdit;
   if(!d.nombre||!d.precio)return;
   e.target.querySelector('[type=submit]').disabled=true;
   reducirFoto(document.getElementById('pi').files[0]).then(function(foto){
