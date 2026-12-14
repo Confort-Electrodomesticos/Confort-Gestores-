@@ -213,7 +213,7 @@ function card(g,edit){
 
 function vLogin(){
   return brand()+'<div class="panel login col"><div><div class="eyebrow">Programa de gestores</div><h1>Tu tarjeta de fidelidad</h1><p class="muted" style="margin-top:6px">Ingresa tu código para ver tus sellos y tu regalo.</p></div>'+
-  '<form id="fLogin" class="col"><div class="field"><label for="code">Código de gestor</label><input class="big" id="code" autocomplete="off" autocapitalize="characters" placeholder="CF0000" maxlength="20"></div>'+(loginErr?'<div class="err" role="alert">'+esc(loginErr)+'</div>':'')+'<button class="btn full" type="submit">Ver mi tarjeta</button></form></div>'+foot();
+  '<form id="fLogin" class="col"><div class="field"><label for="code">Tu código</label><input class="big" id="code" autocomplete="off" autocapitalize="characters" placeholder="CF0000" maxlength="20"></div>'+(loginErr?'<div class="err" role="alert">'+esc(loginErr)+'</div>':'')+'<button class="btn full" type="submit">Ver mi tarjeta</button></form></div>'+foot();
 }
 function vLoad(){return brand()+'<p class="foot">Cargando…</p>'}
 function vALogin(){
@@ -263,14 +263,15 @@ function nb(act,label,ic,on){return'<button class="'+(on?'on':'')+'" data-act="'
 function navHtml(){
   var m=view.m,h='';
   if(m==='load'||m==='alogin')return'';
-  if(isAdmin)h=nb('toadmin','Gestores','list',m==='admin'||m==='detail')+nb('prods','Productos','box',m==='productos')+nb('new','Nuevo','add',m==='new')+nb('preview','Probar código','test',m==='login'||m==='gestor')+nb('logout','Salir','out',false);
+  if(isAdmin)h=nb('toadmin','Gestores','list',m==='admin'||m==='detail')+nb('prods','Productos','box',m==='productos')+nb('historial','Envíos','list',m==='historial')+nb('new','Nuevo','add',m==='new')+nb('preview','Probar código','test',m==='login'||m==='gestor')+nb('logout','Salir','out',false);
   else if(m==='gestor'||m==='productos'||m==='ventas')h=nb('tarjeta','Mi tarjeta','test',m==='gestor')+nb('prods','Productos','box',m==='productos')+nb('ventas','Ventas','test',m==='ventas')+nb('logout','Salir','out',false);
+  if(m==='mensajero')h=nb('logout','Salir','out',false);
   return h?'<div class="in">'+h+'</div>':'';
 }
 function render(){
   var f=document.activeElement&&document.activeElement.id,pos=null;
   if(f==='q')pos=document.activeElement.selectionStart;
-  var body=view.m==='load'?vLoad():view.m==='alogin'?vALogin():view.m==='login'?vLogin():view.m==='gestor'?vGestor():view.m==='admin'?vAdmin():view.m==='productos'?vProductos():view.m==='ventas'?vVentas():view.m==='historial'&&isAdmin?vHistorial():vDetail();
+  var body=view.m==='load'?vLoad():view.m==='alogin'?vALogin():view.m==='login'?vLogin():view.m==='gestor'?vGestor():view.m==='admin'?vAdmin():view.m==='productos'?vProductos():view.m==='ventas'?vVentas():view.m==='historial'&&isAdmin?vHistorial():view.m==='mensajero'?vMensajero():vDetail();
   app.innerHTML=body+saveBar();
   var n=navHtml();navEl.innerHTML=n;navEl.hidden=!n;
   just=null;
@@ -328,7 +329,7 @@ function onAct(e){
   var a=b.dataset.act,g=byId(view.id);
   if(a==='prods'){view={m:'productos',id:view.id};cat=null;prEdit=null;render();top();cargarProductos();return}
   if(a==='ventas'){view={m:'ventas',id:view.id};render();top();cargarProductos();return}
-  if(a==='historial'){view={m:'historial'};HV=null;render();top();cargarProductos();cargarVentas();return}
+  if(a==='historial'){view={m:'historial'};HV=null;hMsg='';render();top();cargarProductos();cargarVentas();cargarMensajeros();return}
   if(a==='tarjeta'){view={m:'gestor',id:view.id};render();top();return}
   if(a==='stamp'){var k=b.dataset.k;if(g.hitos[k])pend=g.id+':'+k;else{g.hitos[k]=today();just=k;touch()}render()}
   else if(a==='unstamp'){g.hitos[b.dataset.k]=null;g.premio={eleccion:null,entregado:null,rondas:g.premio.rondas||0,ultima:g.premio.ultima||null};pend=null;touch();render()}
@@ -371,7 +372,8 @@ function lookup(c,done){
   sb.rpc('mi_tarjeta',{p_codigo:c}).then(function(r){
     if(r.error){done('net');return}
     var g=Array.isArray(r.data)?r.data[0]:r.data;
-    done(g?null:'nf',g);
+    if(g){done(null,g);return}
+    buscarMensajero(c,function(){done('nf')});
   }).catch(function(){done('net')});
 }
 function startAdmin(){
@@ -403,7 +405,7 @@ function boot(){
     var c=ls('cf-code');
     if(!c){view={m:'login'};render();return}
     lookup(c,function(er,g){
-      if(er||!g){view={m:'login'};render();return}
+      if(er||!g){if(view.m!=='mensajero'){view={m:'login'};render()}return}
       S.gestores=[g];view={m:'gestor',id:g.id};render();
     });
   }).catch(function(){view={m:'login'};render()});
@@ -706,9 +708,9 @@ function vHistorial(){
   if(!HV.length)h+='<p class="hint">Todavía no hay vales.</p>';
   HV.forEach(function(v){
     var d=v.datos||{},b=function(e,t){return'<button class="btn line sm" data-venta="'+e+'" data-id="'+v.id+'">'+t+'</button>'};
-    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px"><h3>'+esc(d.prod)+' × '+esc(d.cant)+'</h3><p><b>'+esc(d.precio)+'</b>'+(d.dual?' · '+txtInst(d.inst):'')+' · '+esc(d.pago)+'</p><p class="hint">'+new Date(v.creado).toLocaleDateString('es-ES')+' · Gestor: '+esc(d.gestor)+'<br>Cliente: '+esc(d.cliente)+' · '+esc(d.tel)+'<br>'+esc(d.dir)+'</p><p><b>'+esc(v.estado.toUpperCase())+'</b></p>'+(v.estado==='pendiente'?'<div class="chips">'+b('entregado','Entregado')+b('cancelado','Cancelado')+'</div>':'')+'</div>';
+    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px"><h3>'+esc(d.prod)+' × '+esc(d.cant)+'</h3><p><b>'+esc(d.precio)+'</b>'+(d.dual?' · '+txtInst(d.inst):'')+' · '+esc(d.pago)+'</p><p class="hint">'+new Date(v.creado).toLocaleDateString('es-ES')+' · Gestor: '+esc(d.gestor)+'<br>Cliente: '+esc(d.cliente)+' · '+esc(d.tel)+'<br>'+esc(d.dir)+'</p><p><b>'+esc(v.estado.toUpperCase())+'</b></p>'+envioAdmin(v)+(v.estado==='pendiente'?'<div class="chips">'+b('entregado','Entregado')+b('cancelado','Cancelado')+'</div>':'')+'</div>';
   });
-  return h+'</div>'+foot();
+  return h+'</div>'+panelMensajeros()+foot();
 }
 app.addEventListener('click',function(e){
   var b=e.target.closest('[data-venta]');if(!b)return;
@@ -834,6 +836,178 @@ app.addEventListener('click',function(e){
   else if(a==='borrar'){if(confirm('¿Borrar '+x.nombre+'?'))sb.from('productos').delete().eq('id',x.id).then(prFin)}
   else compartirProducto(x);
 });
+// === MENSAJEROS ===
+var MS=[],MD=null,MCOD='',PRECIO={},msMsg='';
+// --- Avisos automáticos (push) ---
+var synced={},PC={},pcMsg='',pcOk=false;
+function b64u(s){var p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/')),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+function b64e(b){var a=new Uint8Array(b),t='';for(var i=0;i<a.length;i++)t+=String.fromCharCode(a[i]);return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function pushOk(){return'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window}
+function estadoAvisos(){
+  if(!pushOk())return/iphone|ipad|ipod/i.test(navigator.userAgent)?'ios':'nosup';
+  if(Notification.permission==='denied')return'no';
+  return Notification.permission==='granted'?'on':'off';
+}
+function avisosHtml(){
+  var e=estadoAvisos();
+  if(e==='on')return'<p class="hint">🔔 Avisos activados en este teléfono.</p>';
+  if(e==='ios')return'<p class="hint">Para recibir avisos en iPhone: toca Compartir → «Añadir a pantalla de inicio» y abre la app desde ese icono.</p>';
+  if(e==='nosup')return'<p class="hint">Este navegador no admite avisos.</p>';
+  if(e==='no')return'<p class="hint">Los avisos están bloqueados. Actívalos en los ajustes del navegador para este sitio.</p>';
+  return'<button class="btn sm" data-env="avisos">🔔 Activar avisos</button>';
+}
+function activarAvisos(rol,quiet){
+  if(!pushOk())return Promise.resolve(false);
+  var p=Notification.permission==='granted'?'granted':quiet?'x':Notification.requestPermission();
+  return Promise.resolve(p).then(function(perm){
+    if(perm!=='granted')return false;
+    return sb.rpc('vapid_publica').then(function(k){
+      if(!k.data)throw new Error('sin clave');
+      var key=k.data.trim();
+      return navigator.serviceWorker.register('sw.js').then(function(){return navigator.serviceWorker.ready}).then(function(reg){
+        var sub=function(){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)})};
+        return reg.pushManager.getSubscription().then(function(x){
+          if(!x)return sub();
+          var cur=x.options&&x.options.applicationServerKey;
+          if(cur&&b64e(cur)!==key)return x.unsubscribe().then(sub);
+          return x;
+        });
+      });
+    }).then(function(x){
+      var j=x.toJSON();
+      return rol==='admin'
+        ?sb.from('push_subs').upsert({endpoint:j.endpoint,rol:'admin',mensajero_id:null,sub:j}).then(function(r){return!r.error})
+        :sb.rpc('guardar_push',{p_codigo:MCOD,p_sub:j}).then(function(r){return!r.error&&r.data===true});
+    });
+  }).catch(function(){return false});
+}
+function resync(rol){
+  if(synced[rol]||!pushOk()||Notification.permission!=='granted')return;
+  synced[rol]=1;activarAvisos(rol,true);
+}
+function notificar(body){
+  return Promise.race([sb.functions.invoke('notificar',{body:body}),new Promise(function(r){setTimeout(r,3000)})]).catch(function(){});
+}
+function valeTxt(d){
+  return '*VALE DE VENTA*\n\n'+CAMPOS.filter(function(c){return c[0]!=='gestor'&&c[0]!=='gtel'}).map(function(c){return(c[0]==='precio'&&d.dual?'🔧 Instalación: '+txtInst(d.inst)+'\n':'')+(c[4]?'\n'+(c[0]==='zn'?'*'+c[4]+'*\n':''):'')+c[1]+' '+c[2]+': '+String(d[c[0]]||'').trim()+'\n'}).join('');
+}
+function waTxt(tel,t){return'https://api.whatsapp.com/send?'+(tel?'phone='+tel+'&':'')+'text='+encodeURIComponent(t)}
+function caja(h){return'<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px">'+h+'</div>'}
+function envioAdmin(v){
+  if(v.estado!=='pendiente')return v.mensajero?'<p class="hint">Mensajería: '+esc(v.mensajero)+(v.domicilio?' · '+esc(v.domicilio):'')+'</p>':'';
+  var h=v.mensajero?'<p><b>Lo aceptó '+esc(v.mensajero)+'</b><br>Domicilio: '+esc(v.domicilio||'aún sin precio')+'</p>':v.para_mensajeros?'<p class="hint">Enviado. Nadie ha aceptado todavía.</p>':'';
+  return h+'<div class="chips" style="margin:8px 0"><button class="btn sm" data-env="enviar" data-id="'+esc(v.id)+'">'+(v.para_mensajeros?'Reenviar por WhatsApp':'Enviar a mensajeros')+'</button>'+(v.mensajero?'<button class="btn line sm" data-env="liberar" data-id="'+esc(v.id)+'">Liberar</button>':'')+'</div>';
+}
+function cargarMensajeros(){
+  sb.from('mensajeros').select('*').order('nombre').then(function(r){
+    msMsg=r.error?'No se pudo cargar. ¿Ejecutaste mensajeros.sql en Supabase?':'';MS=r.data||[];render();resync('admin');cargarClaves();
+  });
+}
+function panelMensajeros(){
+  var h='<div class="panel col"><h3>Mensajeros</h3>'+avisosHtml()+(msMsg?'<p class="err">'+esc(msMsg)+'</p>':'');
+  MS.forEach(function(m){
+    var t='Hola, '+m.nombre+'. Tu código de mensajero en Confort es '+m.codigo+'. Entra aquí: '+location.href.split('#')[0];
+    h+='<div class="crow"><div class="main"><b>'+esc(m.nombre)+'</b><small>'+esc(m.codigo)+'</small></div><a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" href="'+esc(waTxt(telWa(m.telefono),t))+'">Enviar código</a><button class="xb" data-env="borrar" data-id="'+esc(m.id)+'" aria-label="Borrar mensajero">✕</button></div>';
+  });
+  return h+'<form id="fMs" class="col">'+campo('msn','Nombre del mensajero',1)+campo('mst','Teléfono',1)+'<button class="btn full" type="submit">Registrar mensajero</button></form></div>'+panelClaves();
+}
+function panelClaves(){
+  return'<div class="panel col"><h3>Claves de avisos</h3><p class="hint">Las guardas aquí y se usan para los avisos automáticos. Si las cambias, los mensajeros deben volver a tocar «Activar avisos».</p>'+(pcMsg?'<p class="'+(pcOk?'hint':'err')+'">'+esc(pcMsg)+'</p>':'')+
+  '<form id="fCl" class="col">'+campoPr('vpub','Clave pública',PC.vapid_public||'',1)+
+  '<div class="field"><label for="vpriv">Clave privada</label><input id="vpriv" type="password" autocomplete="off" placeholder="'+(PC.vapid_private?'Guardada. Escribe otra solo para cambiarla':'Pega la clave privada')+'"'+(PC.vapid_private?'':' required')+'></div>'+
+  campoPr('vmail','Tu correo de contacto',(PC.vapid_subject||'').replace(/^mailto:/,''),1)+
+  '<button class="btn full" type="submit">Guardar claves</button><button class="btn line sm" type="button" data-env="genclaves">Generar claves nuevas</button></form></div>';
+}
+function cargarClaves(){
+  sb.from('push_config').select('clave,valor').then(function(r){
+    PC={};(r.data||[]).forEach(function(x){PC[x.clave]=x.clave==='vapid_private'?'1':x.valor});
+    if(r.error){pcMsg='No se pudieron cargar las claves. ¿Ejecutaste mensajeros.sql?';pcOk=false}
+    render();
+  });
+}
+function genClaves(){
+  crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']).then(function(k){
+    return Promise.all([crypto.subtle.exportKey('raw',k.publicKey),crypto.subtle.exportKey('jwk',k.privateKey)]);
+  }).then(function(r){
+    document.getElementById('vpub').value=b64e(r[0]);
+    var pv=document.getElementById('vpriv');pv.type='text';pv.value=r[1].d;pv.required=false;
+    pcMsg='Claves nuevas generadas. Toca «Guardar claves» para usarlas.';pcOk=true;
+  }).catch(function(){pcMsg='Este navegador no puede generar claves. Pégalas a mano.';pcOk=false;render()});
+}
+function buscarMensajero(c,no){
+  sb.rpc('mis_envios',{p_codigo:c}).then(function(r){
+    if(r.error||!r.data){no();return}
+    MD=r.data;MCOD=c;loginErr='';lw('cf-code',c);view={m:'mensajero'};render();resync('mensajero');
+  }).catch(no);
+}
+function vMensajero(){
+  var h=brand()+'<div class="panel col"><h1>Hola, '+esc(MD.nombre)+'</h1>'+(msMsg?'<p class="err">'+esc(msMsg)+'</p>':'')+'<button class="btn line sm" data-env="ver">Actualizar</button>'+avisosHtml();
+  if(!MD.vales.length)h+='<p class="hint">No hay mensajerías por ahora.</p>';
+  MD.vales.forEach(function(v){
+    var d=v.datos||{},id=String(v.id);
+    if(v.mensajero&&!v.mio){h+=caja('<h3>'+esc(d.prod)+'</h3><p class="hint">'+esc(d.dir)+'</p><p><b>Ya la aceptó '+esc(v.mensajero)+'</b></p>');return}
+    h+=caja('<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(valeTxt(d).replace(/\*/g,''))+'</p>'+(v.mio?'<p><b>La aceptaste tú'+(v.domicilio?' · Domicilio: '+esc(v.domicilio):'')+'</b></p>':'')+
+    '<div class="col" style="margin-top:8px"><div class="field"><label for="pr_'+esc(id)+'">Precio del domicilio</label><input id="pr_'+esc(id)+'" data-precio="'+esc(id)+'" value="'+esc(PRECIO[id]||'')+'" placeholder="Ej.: 500 CUP"></div><button class="btn full" data-env="aceptar" data-id="'+esc(id)+'">'+(v.mio?'Enviar precio':'Sí, hago esta mensajería')+'</button></div>');
+  });
+  return h+'</div>'+foot();
+}
+function aceptar(id){
+  var v=MD.vales.filter(function(x){return String(x.id)===id})[0],p=(PRECIO[id]||'').trim();
+  if(!v)return;
+  if(v.mio&&!p){msMsg='Escribe el precio del domicilio.';render();return}
+  sb.rpc('aceptar_envio',{p_codigo:MCOD,p_venta:id,p_precio:p}).then(function(r){
+    if(r.error){msMsg='No se pudo enviar. Intenta de nuevo.';render();return}
+    if(!r.data){msMsg='Esa mensajería ya no está disponible.';buscarMensajero(MCOD,render);return}
+    msMsg='';delete PRECIO[id];
+    var d=v.datos||{},wurl=waTxt('53'+VT,'Soy '+MD.nombre+'. '+(v.mio?'Precio':'Acepto la mensajería')+' de: '+d.prod+' para '+d.cliente+' ('+d.dir+').'+(p?' Domicilio: '+p:''));
+    notificar({tipo:'aceptado',codigo:MCOD,venta:id}).then(function(){location.href=wurl});
+    buscarMensajero(MCOD,render);
+  }).catch(function(){msMsg='Revisa tu conexión.';render()});
+}
+app.addEventListener('input',function(e){var k=e.target.dataset.precio;if(k)PRECIO[k]=e.target.value});
+app.addEventListener('click',function(e){
+  var b=e.target.closest('[data-env]');if(!b)return;
+  var a=b.dataset.env,id=b.dataset.id;
+  if(a==='ver'){msMsg='';buscarMensajero(MCOD,render)}
+  else if(a==='aceptar')aceptar(id);
+  else if(a==='genclaves')genClaves();
+  else if(a==='avisos'){activarAvisos(view.m==='mensajero'?'mensajero':'admin').then(function(ok){msMsg=ok?'':'No se pudieron activar los avisos. Revisa que las claves estén guardadas.';render()})}
+  else if(a==='borrar'){if(confirm('¿Borrar este mensajero?'))sb.from('ventas').update({mensajero_id:null,mensajero:null,domicilio:null}).eq('mensajero_id',id).eq('estado','pendiente').then(function(){return sb.from('push_subs').delete().eq('mensajero_id',id)}).then(function(){return sb.from('mensajeros').delete().eq('id',id)}).then(cargarMensajeros)}
+  else{
+    var v=HV.filter(function(x){return String(x.id)===id})[0];if(!v)return;
+    var cambio=a==='enviar'?{para_mensajeros:true}:{mensajero_id:null,mensajero:null,domicilio:null};
+    if(a==='enviar')window.open(waTxt('',valeTxt(v.datos||{})+'\nSi puedes hacer la mensajería, entra a la app: '+location.href.split('#')[0]),'_blank');
+    sb.from('ventas').update(cambio).eq('id',v.id).then(function(r){hMsg=r.error?'No se pudo guardar. ¿Ejecutaste mensajeros.sql?':'';if(!r.error&&a==='enviar')notificar({tipo:'nuevo',venta:v.id});cargarVentas()});
+  }
+});
+app.addEventListener('submit',function(e){
+  if(e.target.id==='fCl'){
+    e.preventDefault();
+    var pub=document.getElementById('vpub').value.trim(),pv=document.getElementById('vpriv').value.trim(),ml=document.getElementById('vmail').value.trim();
+    if(!pub||!ml||(!pv&&!PC.vapid_private))return;
+    var f=[{clave:'vapid_public',valor:pub},{clave:'vapid_subject',valor:'mailto:'+ml}];
+    if(pv)f.push({clave:'vapid_private',valor:pv});
+    sb.from('push_config').upsert(f).then(function(r){
+      pcOk=!r.error;pcMsg=r.error?'No se pudieron guardar. Revisa mensajeros.sql.':'Claves guardadas.';
+      cargarClaves();
+    });
+    return;
+  }
+  if(e.target.id!=='fMs')return;
+  e.preventDefault();
+  var n=document.getElementById('msn').value.trim(),t=document.getElementById('mst').value.trim();
+  if(!n||!t)return;
+  sb.from('mensajeros').insert({id:'m-'+Date.now().toString(36),nombre:n,telefono:t,codigo:'MS'+newCode().slice(2)}).then(function(r){
+    if(r.error){msMsg='No se pudo registrar. Revisa mensajeros.sql.';render()}else cargarMensajeros();
+  });
+});
+function refrescar(){
+  if(document.hidden||/INPUT|SELECT/.test((document.activeElement||{}).tagName))return;
+  if(view.m==='mensajero')buscarMensajero(MCOD,function(){});
+  else if(view.m==='historial'&&isAdmin)cargarVentas();
+}
+setInterval(refrescar,20000);
+document.addEventListener('visibilitychange',refrescar);
 // === FIN DE AVISOS ===
 boot();
 })();
