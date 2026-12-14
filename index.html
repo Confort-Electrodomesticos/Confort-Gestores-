@@ -568,6 +568,15 @@ function numDe(t){
   return m?parseFloat(m[0]):0;
 }
 function fnum(n){return n.toLocaleString('es-ES',{maximumFractionDigits:2})}
+// Productos con dos precios: "1250 USD sin instalación / 1800 USD con instalación"
+function dosPrecios(t){var m=String(t||'').match(/^\s*(.+?)\s*sin instalaci[oó]n\s*\/\s*(.+?)\s*con instalaci[oó]n\s*$/i);return m?{sin:m[1],con:m[2]}:null}
+function txtInst(k){return k==='con'?'Con instalación':k==='sin'?'Sin instalación':''}
+function prepararInst(){
+  var p=dosPrecios(VALE.precio);
+  if(p){VALE.dual=p;VALE.dualProd=VALE.prod;VALE.inst='';VALE.precio=''}
+  else if(VALE.dual&&VALE.prod!==VALE.dualProd)quitarInst();
+}
+function quitarInst(){delete VALE.dual;delete VALE.dualProd;delete VALE.inst}
 function totalCUP(){
   var n=numDe(VALE.precio),q=parseInt(VALE.cant,10)||1;
   if(!n)return null;
@@ -595,6 +604,7 @@ function totalStr(){
 function calcTotal(){VALE.total=totalStr()}
 function totTxt(){
   if(!VALE.pago)return'';
+  if(VALE.dual&&!VALE.inst)return'<b class="err">Elige si es con o sin instalación.</b>';
   if(!VALE.total)return'<b class="err">'+(!numDe(VALE.precio)?'Escribe el precio con un número (ej.: 120 USD) para calcular el total.':'Aún no se ha fijado la tasa de cambio. Pídesela a la administradora.')+'</b>';
   return VALE.pago==='CUP'&&TASA&&!/cup|mn/i.test(VALE.precio||'')?'Tasa: 1 USD = '+fnum(TASA)+' CUP':'';
 }
@@ -611,13 +621,14 @@ var CAMPOS=[['prod','🛍️','Producto',1],['gar','📝','Garantía',0],['cant'
 ['cliente','👤','Nombre del Cliente que va a recibir el producto',1],['tel','📱','Teléfono',1],['tel2','📞','Otro teléfono al que se le pueda llamar',0],['dir','🏡','Dirección',1],
 ['zn','👤','Nombre del cliente en el extranjero',0,'Para ventas por Zelle'],['zt','📱','Teléfono',0],['gestor','👤','Nombre del gestor',1,'Datos del gestor'],['gtel','📱','Teléfono',1]];
 function vVentas(){
-  var g=byId(view.id);if(g&&VALE.gestor===undefined)VALE.gestor=g.nombre||'';calcTotal();
+  var g=byId(view.id);if(g&&VALE.gestor===undefined)VALE.gestor=g.nombre||'';prepararInst();calcTotal();
   var h=brand()+'<div class="panel col"><h1>Vale de venta</h1>'+(isAdmin?formTasa():'')+'<form id="fVale" class="col">';
   if(g&&VALE.gtel===undefined)VALE.gtel=g.telefono||g.tel||'';
   CAMPOS.forEach(function(c){var k=c[0];var zel=(k==='zn'||k==='zt')&&VALE.pago==='Zelle';
     h+=(c[4]?'<h3>'+c[4]+(VALE.pago==='Zelle'?' (obligatorio)':'')+'</h3>':'');
     if(k==='pago'){h+='<div class="field"><label for="v_pago">'+c[1]+' '+c[2]+'</label><select id="v_pago" data-vale="pago" required>'+['','USD','CUP','Zelle'].map(function(o){return'<option value="'+o+'"'+(VALE.pago===o?' selected':'')+'>'+(o||'Elige…')+'</option>'}).join('')+'</select></div>';return}
     if(k==='total'){h+='<div class="field"><label for="v_total">'+c[1]+' '+c[2]+'</label><input id="v_total" value="'+esc(VALE.total||'')+'" readonly placeholder="Se calcula solo"><div id="vtot" class="hint">'+totTxt()+'</div></div>';return}
+    if(k==='precio'&&VALE.dual){h+='<div class="field" id="fInst"><label for="v_inst">Instalación 🔧</label><select id="v_inst" data-vale="inst" required>'+['','sin','con'].map(function(o){return'<option value="'+o+'"'+((VALE.inst||'')===o?' selected':'')+'>'+(o?txtInst(o)+' · '+esc(VALE.dual[o]):'Elige…')+'</option>'}).join('')+'</select></div>'}
     h+='<div class="field"><label for="v_'+k+'">'+c[1]+' '+c[2]+(zel?' *':'')+'</label><input id="v_'+k+'" data-vale="'+k+'" value="'+esc(VALE[k]||'')+'"'+(k==='prod'?' autocomplete="off"':'')+((c[3]||zel)?' required':'')+'>'+(k==='prod'?'<div id="sugs" class="col" style="margin-top:6px">'+sugerencias()+'</div>':'')+'</div>'});
   h+='<button class="btn full" type="submit">Enviar vale por WhatsApp</button></form>';
   return h+'</div>'+foot();
@@ -625,7 +636,10 @@ function vVentas(){
 app.addEventListener('input',function(e){
   if(e.target.dataset.vale){VALE[e.target.dataset.vale]=e.target.value;
     if(e.target.dataset.vale==='prod'){var sg=document.getElementById('sugs');if(sg)sg.innerHTML=sugerencias()}
-    if(e.target.dataset.vale==='precio'||e.target.dataset.vale==='cant'){calcTotal();var tt=document.getElementById('vtot'),tv=document.getElementById('v_total');if(tv)tv.value=VALE.total||'';if(tt)tt.innerHTML=totTxt()}}
+    if(e.target.dataset.vale==='inst'){VALE.precio=VALE.dual&&VALE.dual[VALE.inst]||'';var ip=document.getElementById('v_precio');if(ip)ip.value=VALE.precio}
+    var sinInst=false;
+    if(e.target.dataset.vale==='prod'&&VALE.dual&&VALE.prod!==VALE.dualProd){quitarInst();VALE.precio='';sinInst=true;var fi=document.getElementById('fInst'),iv=document.getElementById('v_precio');if(fi)fi.remove();if(iv)iv.value=''}
+    if(sinInst||['inst','precio','cant'].indexOf(e.target.dataset.vale)>-1){calcTotal();var tt=document.getElementById('vtot'),tv=document.getElementById('v_total');if(tv)tv.value=VALE.total||'';if(tt)tt.innerHTML=totTxt()}}
   if(e.target.id==='bq'){busca=e.target.value;document.getElementById('bres').innerHTML=resultados();document.getElementById('bcats').hidden=!!busca.trim()}
 });
 function importarProductos(file){
@@ -679,7 +693,7 @@ app.addEventListener('submit',function(e){
   calcTotal();
   if(!VALE.total){alert('No se puede calcular el total a pagar. Revisa que el precio tenga un número y, si es en CUP, que la tasa esté fijada.');return}
   if(VALE.pago==='CUP')VALE.tasa=TASA;else delete VALE.tasa;
-  var t='*VALE DE VENTA*\n\n'+CAMPOS.map(function(c){return(c[4]?'\n'+(c[0]==='zn'?'*'+c[4]+'*\n':''):'')+c[1]+' '+c[2]+': '+(VALE[c[0]]||'').trim()+'\n'}).join('');
+  var t='*VALE DE VENTA*\n\n'+CAMPOS.map(function(c){return(c[0]==='precio'&&VALE.dual?'🔧 Instalación: '+txtInst(VALE.inst)+'\n':'')+(c[4]?'\n'+(c[0]==='zn'?'*'+c[4]+'*\n':''):'')+c[1]+' '+c[2]+': '+(VALE[c[0]]||'').trim()+'\n'}).join('');
   var listo=false,ir=function(){if(listo)return;listo=true;location.href='https://api.whatsapp.com/send?phone=53'+VT+'&text='+encodeURIComponent(t)};
   setTimeout(ir,6000);
   sb.from('ventas').insert({gestor_id:view.id||null,datos:VALE}).then(ir,ir);
@@ -692,7 +706,7 @@ function vHistorial(){
   if(!HV.length)h+='<p class="hint">Todavía no hay vales.</p>';
   HV.forEach(function(v){
     var d=v.datos||{},b=function(e,t){return'<button class="btn line sm" data-venta="'+e+'" data-id="'+v.id+'">'+t+'</button>'};
-    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px"><h3>'+esc(d.prod)+' × '+esc(d.cant)+'</h3><p><b>'+esc(d.precio)+'</b> · '+esc(d.pago)+'</p><p class="hint">'+new Date(v.creado).toLocaleDateString('es-ES')+' · Gestor: '+esc(d.gestor)+'<br>Cliente: '+esc(d.cliente)+' · '+esc(d.tel)+'<br>'+esc(d.dir)+'</p><p><b>'+esc(v.estado.toUpperCase())+'</b></p>'+(v.estado==='pendiente'?'<div class="chips">'+b('entregado','Entregado')+b('cancelado','Cancelado')+'</div>':'')+'</div>';
+    h+='<div style="background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:12px"><h3>'+esc(d.prod)+' × '+esc(d.cant)+'</h3><p><b>'+esc(d.precio)+'</b>'+(d.dual?' · '+txtInst(d.inst):'')+' · '+esc(d.pago)+'</p><p class="hint">'+new Date(v.creado).toLocaleDateString('es-ES')+' · Gestor: '+esc(d.gestor)+'<br>Cliente: '+esc(d.cliente)+' · '+esc(d.tel)+'<br>'+esc(d.dir)+'</p><p><b>'+esc(v.estado.toUpperCase())+'</b></p>'+(v.estado==='pendiente'?'<div class="chips">'+b('entregado','Entregado')+b('cancelado','Cancelado')+'</div>':'')+'</div>';
   });
   return h+'</div>'+foot();
 }
